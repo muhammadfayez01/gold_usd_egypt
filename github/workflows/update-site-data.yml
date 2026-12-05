@@ -1,1 +1,67 @@
+name: Update site data
 
+# Every 20 minutes: refresh latest.json (dollar rate + gold price) for mofayez.com.
+# About every 5 days: refresh the two dashboard screenshots the site shows.
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+    - cron: '41 5 */5 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refresh latest.json
+        run: |
+          set +e
+          er=$(curl -fsS --max-time 25 --retry 2 https://open.er-api.com/v6/latest/USD)
+          gold=$(curl -fsS --max-time 25 --retry 2 https://api.gold-api.com/price/XAU)
+          rate=$(jq -er '.rates.EGP | select(type=="number" and . > 0)' <<<"$er")
+          rate_unix=$(jq -er '.time_last_update_unix | select(type=="number" and . > 0)' <<<"$er")
+          price=$(jq -er '.price | select(type=="number" and . > 0)' <<<"$gold")
+          gold_at=$(jq -er '.updatedAt | select(type=="string")' <<<"$gold")
+          if [ -z "$rate" ] || [ -z "$price" ] || [ -z "$rate_unix" ] || [ -z "$gold_at" ]; then
+            echo "::warning::A source did not answer. Keeping the previous latest.json."
+            exit 0
+          fi
+          jq -n \
+            --arg generatedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg usdEgpUpdatedAt "$(date -u -d "@$rate_unix" +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg xauUpdatedAt "$gold_at" \
+            --argjson usdEgp "$rate" --argjson xauUsd "$price" \
+            '{generatedAt:$generatedAt, usdEgp:$usdEgp, usdEgpUpdatedAt:$usdEgpUpdatedAt, xauUsd:$xauUsd, xauUpdatedAt:$xauUpdatedAt}' > latest.json.new \
+            && mv latest.json.new latest.json
+
+      - name: Refresh dashboard screenshots (every 5 days, or when run by hand)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 5 */5 * *'
+        run: |
+          set +e
+          shot() { # width height name
+            google-chrome --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+              --window-size=$1,$2 --virtual-time-budget=15000 \
+              --screenshot=/tmp/$3 https://gold.mofayez.com/ >/dev/null 2>&1
+            size=$(stat -c %s /tmp/$3 2>/dev/null || echo 0)
+            if [ "$size" -gt 50000 ]; then mv /tmp/$3 "$3"; else echo "::warning::Screenshot $3 failed. Keeping the old one."; fi
+          }
+          shot 1280 754 site-dash-1280.png
+          shot 390 823 site-dash-390.png
+
+      - name: Commit if anything changed
+        run: |
+          git config user.name "site-data-bot"
+          git config user.email "site-data-bot@users.noreply.github.com"
+          git add latest.json site-dash-1280.png site-dash-390.png
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "Update site data"
+          git pull --rebase origin main
+          git push origin HEAD:main
