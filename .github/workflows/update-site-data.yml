@@ -47,7 +47,7 @@ jobs:
         run: |
           set +e
           shot() { # width height name
-            google-chrome --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
+           TZ=Africa/Cairo google-chrome --headless=new --no-sandbox --disable-gpu --hide-scrollbars \
               --window-size=$1,$2 --virtual-time-budget=15000 \
               --screenshot=/tmp/$3 https://gold.mofayez.com/ >/dev/null 2>&1
             size=$(stat -c %s /tmp/$3 2>/dev/null || echo 0)
