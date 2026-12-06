@@ -1,0 +1,358 @@
+const OZ_G=31.1035, KARATS=[24,22,21,18];
+const $=id=>document.getElementById(id);
+const fmt=(n,d=2)=>n==null||isNaN(n)?'--':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
+try{S.theme=localStorage.getItem('theme')||'dark'}catch(e){}
+document.documentElement.dataset.theme=S.theme;
+async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
+const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const pct=(a,b)=>(b-a)/a*100;
+const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
+
+/* ---------- live ---------- */
+async function loadGold(){const d=await j('https://api.gold-api.com/price/XAU',8000);const p=Number(d&&d.price);if(!Number.isFinite(p)||p<=0)throw new Error('bad');S.prevOz=S.oz;S.oz=p;S.ozAt=d.updatedAt?new Date(d.updatedAt):null;S.src.oz='live'}
+async function loadUsd(){const d=await j('https://open.er-api.com/v6/latest/USD',8000);const v=Number(d&&d.rates&&d.rates.EGP);if(d.result!=='success'||!Number.isFinite(v)||v<=0)throw new Error('bad');S.prevUsd=S.usd;S.usd=v;S.usdAt=d.time_last_update_unix?new Date(d.time_last_update_unix*1000):null;S.src.usd='live'}
+/* fallback: latest.json written by the GitHub Actions cron, same origin */
+async function loadLatest(){try{const d=await j('latest.json',8000);const u=Number(d&&d.usdEgp),o=Number(d&&d.xauUsd);
+  if(S.usd==null&&Number.isFinite(u)&&u>0){S.usd=u;const t=d.usdEgpUpdatedAt||d.generatedAt;S.usdAt=t?new Date(t):null;S.src.usd='file'}
+  if(S.oz==null&&Number.isFinite(o)&&o>0){S.oz=o;S.ozAt=d.xauUpdatedAt?new Date(d.xauUpdatedAt):null;S.src.oz='file'}}catch(e){}}
+const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function loadLocal(){
+  LOCAL.ok=false;
+  try{
+    const d=await j('https://getdaleelak.com/api/v1/feed.json?asset=gold-21k',12000);
+    const a=(d.assets||[]).find(x=>x.id==='GOLD21K-EGP');
+    if(!a)throw new Error('no asset');
+    const buy=a.directions&&a.directions.buy&&a.directions.buy.best&&+a.directions.buy.best.value;
+    const sell=a.directions&&a.directions.sell&&a.directions.sell.best&&+a.directions.sell.best.value;
+    const glob=a.global&&+a.global.value;const at=new Date(a.observedAt);
+    if(!(buy>0&&sell>0&&glob>0)||isNaN(at))throw new Error('bad data');
+    if(a.freshness&&a.freshness.stale){LOCAL.msg='بيانات السوق المحلي عند المصدر قديمة (stale)';throw new Error('stale')}
+    if(Date.now()-at>3*3600e3){LOCAL.msg='آخر تحديث للسوق المحلي من أكتر من 3 ساعات';throw new Error('old')}
+    if(Math.abs(buy/glob-1)>0.15||Math.abs(sell/glob-1)>0.15){LOCAL.msg='الأرقام المحلية بعيدة جداً عن العالمي ومش مقبولة';throw new Error('outlier')}
+    if(S.oz&&S.usd&&Math.abs(glob/g21()-1)>0.03){LOCAL.msg='السعر العالمي عند المصدر مش متطابق مع حسابنا';throw new Error('mismatch')}
+    LOCAL.buy=buy;LOCAL.sell=sell;LOCAL.glob=glob;LOCAL.at=at;
+    LOCAL.sellers=(a.sellers||[]).filter(x=>+x.buy>0&&+x.sell>0).map(x=>({n:x.sellerAr||x.seller,buy:+x.buy,sell:+x.sell}));
+    LOCAL.series=(a.series||[]).filter(x=>+x.sellLo>0&&+x.buyHi>0&&+x.global>0);
+    LOCAL.ok=true;LOCAL.msg='';
+  }catch(e){if(!LOCAL.msg)LOCAL.msg='تعذر جلب السوق المحلي من دليلك';LOCAL.ok=false}
+}
+function gapStory(){
+  const sr=LOCAL.series;if(sr.length<5)return '';
+  const gaps=sr.map(x=>pct(x.global,x.sellLo));const avg=gaps.reduce((a,b)=>a+b,0)/gaps.length;
+  const today=pct(LOCAL.glob,LOCAL.buy);
+  return `فرق الشراء عن السعر العالمي النهارده ${sgn(today)}، ومتوسط آخر ${sr.length} يوم ${sgn(avg)} (أدنى ${sgn(Math.min(...gaps))} وأعلى ${sgn(Math.max(...gaps))}).`;
+}
+function renderLocal(){
+  const b=$('locbody'),src=$('locsrc');
+  document.querySelectorAll('#pm button').forEach(x=>{x.classList.toggle('on',x.dataset.m===(useLocal()?'local':'global'));x.disabled=!LOCAL.ok&&x.dataset.m==='local'});
+  if(!LOCAL.ok){
+    b.innerHTML='<div class="small" style="color:var(--gold)"><b>'+esc(LOCAL.msg||'جاري جلب سعر السوق المحلي...')+'</b>. بنعرض السعر العالمي المحسوب (مرجعي): سعر السوق في مصر غالباً أعلى بنسبة بسيطة.</div>';
+    src.innerHTML='';$('pmnote').textContent=LOCAL.msg?'الأسعار المعروضة دلوقتي: عالمي محسوب (مرجعي، بدون مصنعية).':'';return}
+  const gb=pct(LOCAL.glob,LOCAL.buy),gs=pct(LOCAL.glob,LOCAL.sell);
+  const mins=Math.max(0,Math.round((Date.now()-LOCAL.at)/60000));
+  const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
+  b.innerHTML=`<div class="res">
+   <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
+   <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
+   <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(LOCAL.glob,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
+   <div class="story big2" style="text-align:right;margin-top:12px">${esc(gapStory())}</div>
+   ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
+  src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${LOCAL.at.toLocaleTimeString('ar-EG')} (من ${mins} دقيقة). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
+  $('pmnote').textContent=useLocal()?'الجرام والجنيه الذهب بيتحسبوا على أحسن سعر شراء عند التجار (دليلك) لعيار 21، وباقي العيارات بنسبة العيار إلى 21 (افتراض، مش سعر مسجل لكل عيار).':'الأسعار المعروضة: عالمي محسوب (مرجعي، بدون فرق السوق ولا مصنعية).';
+}
+const g21=()=>S.oz&&S.usd?S.oz/OZ_G*S.usd*21/24:null;
+const LOCAL={ok:false,msg:'',buy:null,sell:null,glob:null,at:null,sellers:[],series:[]};
+const useLocal=()=>LOCAL.ok&&S.pm==='local';
+function gramPrice(k){if(!S.oz||!S.usd)return null;if(useLocal())return LOCAL.buy*k/21;return S.oz/OZ_G*S.usd*(k/24)}
+const shown={};
+function setNum(id,v,d,pre=''){const el=$(id);if(v==null){return}el.classList.remove('sk');
+  const from=shown[id]??v;shown[id]=v;if(from===v||matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=pre+fmt(v,d);return}
+  const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);el.textContent=pre+fmt(from+(v-from)*e,d);if(p<1)requestAnimationFrame(f)})(t0)}
+function arrow(c,p){if(p==null||c===p)return '';return c>p?'<span class="up">▲</span> ':'<span class="down">▼</span> '}
+function arrowNode(c,p){if(p==null||c===p||!(c>p)&&!(c<p))return '';const up=c>p,sp=document.createElement('span');sp.className=up?'up':'down';sp.textContent=up?'▲ ':'▼ ';return sp}
+function subLine(id,parts){const el=$(id);if(!el)return;el.textContent='';if(!parts)return;for(const p of parts){if(p==null||p==='')continue;el.appendChild(typeof p==='string'?document.createTextNode(p):p)}}
+
+/* ---------- daily data ---------- */
+const dstr=ms=>new Date(ms).toISOString().slice(0,10);
+async function loadGoldDaily(){
+  try{const d=await j('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1d&limit=1000');
+    return d.map(k=>({time:dstr(k[0]),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}
+  catch(e1){try{const d=await j('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=86400');
+    return d.map(k=>({time:dstr(k[0]*1000),low:+k[1],high:+k[2],open:+k[3],close:+k[4]})).sort((a,b)=>a.time<b.time?-1:1)}
+  catch(e2){const m=await j('data/market.json');return m.gold}}
+}
+async function loadFxDaily(){
+  try{const from=dstr(Date.now()-3*365*864e5);
+    const d=await j('https://api.frankfurter.dev/v2/rates?base=USD&quotes=EGP&from='+from);
+    return d.map(r=>({time:r.date,value:+r.rate}))}
+  catch(e){const m=await j('data/market.json');return m.fx}
+}
+function fxAt(date){const a=S.fx;let lo=0,hi=a.length-1,r=null;
+  while(lo<=hi){const m=(lo+hi)>>1;if(a[m].time<=date){r=a[m].value;lo=m+1}else hi=m-1}return r}
+function groupKey(date,tf){
+  if(tf==='m')return date.slice(0,7)+'-01';
+  const d=new Date(date+'T00:00:00Z');const wd=(d.getUTCDay()+6)%7;return dstr(d.getTime()-wd*864e5)}
+function aggregate(c,tf){if(tf==='d')return c;const out=[];let cur=null,key=null;
+  for(const x of c){const k=groupKey(x.time,tf);
+    if(k!==key){cur={time:k,open:x.open,high:x.high,low:x.low,close:x.close};out.push(cur);key=k}
+    else{cur.high=Math.max(cur.high,x.high);cur.low=Math.min(cur.low,x.low);cur.close=x.close}}
+  return out}
+function gramCandles(){const k=21/24/OZ_G;
+  return S.gold.map(x=>{const f=fxAt(x.time);return f?{time:x.time,open:x.open*f*k,high:x.high*f*k,low:x.low*f*k,close:x.close*f*k}:null}).filter(Boolean)}
+let GRAM=[];
+
+/* ---------- stories (computed only from the data above) ---------- */
+const up=(p,m,f)=>p>=0?m:f;
+function closeBack(arr,n,key='close'){return arr.length>n?arr[arr.length-1-n][key]:null}
+function lastBefore(arr,date,key='close'){let r=null;for(const x of arr){if(x.time<date)r=x;else break}return r?r[key]:null}
+function monthStart(){return dstr(Date.now()).slice(0,7)+'-01'}
+function stories(){
+  const out={};
+  const g=S.gold;
+  if(g.length>35){
+    const last=g[g.length-1].close,d1=closeBack(g,1),d7=closeBack(g,7),d30=closeBack(g,30);
+    out.chips=[['24س',pct(d1,last)],['7 أيام',pct(d7,last)],['30 يوم',pct(d30,last)]];
+    const w=g.slice(-90);let hi=w[0],lo=w[0];for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
+    const ms=lastBefore(g,monthStart());
+    const p7=pct(d7,last),p30=pct(d30,last),fh=pct(hi.high,last);
+    out.oz=`الأونصة (PAXG) ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم.`;
+    out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,last),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,last)),1)}%.`:'.');
+    out.big+=` (أقل سعر في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
+  }
+  const f=S.fx;
+  if(f.length>35){
+    const last=f[f.length-1].value,d30=f[f.length-31]?f[f.length-31].value:f[0].value;
+    const y=f.slice(-365);let hi=y[0];for(const x of y)if(x.value>hi.value)hi=x;
+    const p=pct(d30,last);
+    out.usd=`الدولار ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(last,2)} جنيه). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
+  }
+  if(GRAM.length>35&&f.length>35){
+    const n=GRAM.length,lastG=GRAM[n-1].close,g30=GRAM[n-31].close;
+    const ozp=pct(S.gold[n-31].close,S.gold[n-1].close);
+    const fxp=pct(fxAt(S.gold[n-31].time),fxAt(S.gold[n-1].time));
+    const p=pct(g30,lastG);
+    out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم (محسوب). الذهب بالدولار ${up(ozp,'زاد','قلّ')} ${fmt(Math.abs(ozp),1)}% والدولار ${up(fxp,'زاد','قلّ')} ${fmt(Math.abs(fxp),1)}%.`;
+    const diff=(lastG-g30)*8;
+    out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
+  }
+  return out;
+}
+
+/* ---------- render ---------- */
+let ST={};
+function render(){
+  setNum('usd',S.usd,2);
+  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':'سعر الدولار اليومي — آخر تحديث للمصدر: '),S.usdAt.toLocaleString('ar-EG')]:null);
+  setNum('oz',S.oz,2,'$');
+  if(!hovering)setNum('big',S.oz,2,'$');
+  subLine('ozsub',S.ozAt?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(S.oz*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),S.ozAt.toLocaleTimeString('ar-EG')]:null);
+  $('kl').textContent='عيار '+S.k;
+  const g=gramPrice(S.k);setNum('gram',g,0);
+  $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)':'عالمي محسوب'):'';
+  const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية':'عالمي محسوب، بدون مصنعية';
+  $('tb').innerHTML=KARATS.map(k=>`<tr><td>عيار ${k}</td><td class="n">${fmt(gramPrice(k),0)}</td></tr>`).join('');
+  $('gres').textContent=g?fmt((+$('g').value||0)*g,0)+' جنيه':'--';
+  $('dres').textContent=S.usd?fmt((+$('d').value||0)*S.usd,2)+' جنيه':'--';
+  $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
+  const tk=`MOHAMED FAYEZ<i>✦</i>XAU/USD $${fmt(S.oz)}<i>✦</i>USD/EGP ${fmt(S.usd)}<i>✦</i>21K GRAM EGP ${fmt(gramPrice(21),0)}<i>✦</i>NUMBERS TELL STORIES<i>✦</i>`;
+  $('tk').innerHTML=tk+tk;
+  if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
+  if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
+  $('bigstory').textContent=ST.big||'';
+  [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
+  renderLocal();checkAlerts();
+}
+function setStatus(ok,msg){$('dot').className='dot '+(ok?'live':'err');$('st').textContent=msg}
+async function refresh(which){
+  const jobs=[];if(which!=='usd')jobs.push(loadGold());if(which!=='gold')jobs.push(loadUsd());
+  const res=await Promise.allSettled(jobs);const bad=res.filter(r=>r.status==='rejected').length;
+  if(S.oz==null||S.usd==null)await loadLatest();
+  const anyFile=S.src.oz==='file'||S.src.usd==='file';
+  setStatus(!bad&&!anyFile,bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':(anyFile?'جزء من الأرقام من ملف محفوظ، ووقته مكتوب تحته':'مباشر | '+new Date().toLocaleTimeString('ar-EG')));
+  render();
+}
+
+/* ---------- chart ---------- */
+const NOTES={
+ gold:'شموع <b>PAXG/USD</b> اليومية (توكن مدعوم بأونصة ذهب) من Binance. قريبة جداً من الذهب الفوري لكنها مش نفس السعر.',
+ gram:'<b>محسوب:</b> شموع PAXG × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
+ usd:'سعر الدولار اليومي من <b>Frankfurter</b> (سعر واحد في اليوم، مش شموع ساعة). في "يوم" خط، وفي "أسبوع/شهر" شموع من القيم اليومية.',
+ cmp:'<b>مقارنة محسوبة:</b> جرام الذهب عيار 21 بالجنيه (من PAXG × الدولار) مقابل سعر الدولار، الاتنين مبدوءين من 100 في أول الفترة. بيانات يومية، مرجعية.'
+};
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let chart=null,list=[],cur=null,hovering=false;
+function cTheme(){const l=S.theme==='light';return {layout:{background:{type:'solid',color:'transparent'},textColor:l?'#4a6870':'#7f9a9c',fontFamily:'Cairo, sans-serif'},
+  grid:{vertLines:{color:l?'rgba(7,151,140,.08)':'rgba(25,211,197,.06)'},horzLines:{color:l?'rgba(7,151,140,.1)':'rgba(25,211,197,.08)'}},
+  rightPriceScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)'},timeScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)',rightOffset:3}}}
+function ensureChart(){
+  if(chart)return;
+  if(!window.LightweightCharts){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل مكتبة الرسم';return}
+  chart=LightweightCharts.createChart($('chart'),Object.assign({autoSize:true,
+    crosshair:{mode:0,vertLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'},horzLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'}}},cTheme()));
+  chart.subscribeCrosshairMove(onCross);
+}
+function lastBar(){return cur&&cur.data&&cur.data.length?cur.data[cur.data.length-1]:null}
+function onCross(p){
+  if(!list.length)return;
+  const has=p&&p.time&&p.seriesData&&p.seriesData.size;
+  if(cur&&cur.kind==='cmp'){
+    if(!has){showOhlc(null);return}
+    const a=p.seriesData.get(list[0]),b=p.seriesData.get(list[1]);
+    $('ohlc').innerHTML=`<span style="color:${css('--gold')}">ذهب 21: <b>${a?fmt(a.value,1):'--'}</b></span><span style="color:${css('--teal')}">دولار: <b>${b?fmt(b.value,1):'--'}</b></span>`;return}
+  const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
+  if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
+    const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
+    $('hov').textContent='سعر إغلاق PAXG يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
+  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(S.oz,2)}
+}
+function showOhlc(b){
+  const el=$('ohlc');if(!b||!cur){el.innerHTML='&nbsp;';return}
+  const f=v=>cur.pre+fmt(v,cur.dec);
+  if(b.open!=null){const ch=(b.close-b.open)/b.open*100;
+    el.innerHTML=`<span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%</span>`}
+  else el.innerHTML=`<span><b>${f(b.value)}</b></span>`;
+}
+function seriesData(){
+  const a=S.asset,tf=S.tf;
+  if(a==='gold')return {kind:'candle',data:aggregate(S.gold,tf),dec:2,pre:'$'};
+  if(a==='gram')return {kind:'candle',data:aggregate(GRAM,tf),dec:0,pre:''};
+  if(a==='usd'){if(tf==='d')return {kind:'line',data:S.fx,dec:3,pre:''};
+    const f=S.fx.map(x=>({time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}));
+    return {kind:'candle',data:aggregate(f,tf),dec:3,pre:''}}
+  // compare
+  let g=GRAM.filter(x=>fxAt(x.time)!=null);
+  const from=S.cr?dstr(Date.now()-S.cr*864e5):'0000';
+  g=g.filter(x=>x.time>=from);if(!g.length)return {kind:'cmp',data:[],dec:1,pre:''};
+  const g0=g[0].close,f0=fxAt(g[0].time);
+  return {kind:'cmp',data:g,dec:1,pre:'',g:g.map(x=>({time:x.time,value:x.close/g0*100})),f:g.map(x=>({time:x.time,value:fxAt(x.time)/f0*100}))};
+}
+function markers(c){
+  const d=c.data;if(!d||d.length<3)return[];
+  const m=[];const isC=d[0].open!=null;
+  const H=x=>isC?x.high:x.value,L=x=>isC?x.low:x.value;
+  let hi=d[0],lo=d[0],mv=null,mvp=0;
+  for(const x of d){if(H(x)>H(hi))hi=x;if(L(x)<L(lo))lo=x;}
+  for(let i=1;i<d.length;i++){const a=isC?d[i].close:d[i].value,b=isC?d[i-1].close:d[i-1].value;const p=pct(b,a);if(Math.abs(p)>Math.abs(mvp)){mvp=p;mv=d[i]}}
+  const unit=S.tf==='d'?'يوم':S.tf==='w'?'أسبوع':'شهر';
+  m.push({time:hi.time,position:'aboveBar',color:css('--gold'),shape:'arrowDown',text:'أعلى '+c.pre+fmt(H(hi),c.dec)});
+  m.push({time:lo.time,position:'belowBar',color:css('--down'),shape:'arrowUp',text:'أدنى '+c.pre+fmt(L(lo),c.dec)});
+  if(mv&&mv.time!==hi.time&&mv.time!==lo.time)m.push({time:mv.time,position:p=>0,color:css('--teal'),shape:'circle',text:''});
+  const mk=m.filter(x=>typeof x.position==='string');
+  if(mv&&mv.time!==hi.time&&mv.time!==lo.time)mk.push({time:mv.time,position:mvp>=0?'aboveBar':'belowBar',color:css('--teal'),shape:'circle',text:'أكبر حركة '+sgn(mvp)});
+  mk.sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);
+  $('mknote').textContent='العلامات على الرسم (أعلى/أدنى/أكبر حركة لـ'+unit+') محسوبة من البيانات الظاهرة، مش أخبار.';
+  return mk;
+}
+function drawChart(){
+  document.querySelectorAll('#asset button').forEach(b=>b.classList.toggle('on',b.dataset.a===S.asset));
+  document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tf));
+  document.querySelectorAll('#cr button').forEach(b=>b.classList.toggle('on',+b.dataset.r===S.cr));
+  $('tf').style.display=S.asset==='cmp'?'none':'';$('cr').style.display=S.asset==='cmp'?'':'none';
+  $('mknote').textContent='';
+  if(!S.gold.length||!S.fx.length)return;
+  ensureChart();if(!chart)return;
+  cur=seriesData();
+  const m=$('cmsg');
+  if(!cur.data.length){m.classList.remove('sk');m.style.display='flex';m.textContent='مفيش بيانات لهذه الفترة';return}
+  m.style.display='none';
+  for(const s of list)chart.removeSeries(s);list=[];hovering=false;$('hov').innerHTML='&nbsp;';
+  const pf={type:'price',precision:cur.dec,minMove:Math.pow(10,-cur.dec)};
+  const up=css('--up'),dn=css('--down');
+  if(cur.kind==='candle'){
+    const s=chart.addCandlestickSeries({upColor:up,downColor:dn,borderUpColor:up,borderDownColor:dn,wickUpColor:up,wickDownColor:dn,priceFormat:pf});
+    s.setData(cur.data);s.setMarkers(markers(cur));list=[s];
+  }else if(cur.kind==='line'){
+    const s=chart.addAreaSeries({lineColor:up,topColor:'rgba(25,211,197,.35)',bottomColor:'rgba(25,211,197,0)',lineWidth:2,priceFormat:pf});
+    s.setData(cur.data);s.setMarkers(markers({data:cur.data.map(x=>({time:x.time,value:x.value})),pre:'',dec:3}));list=[s];
+  }else{
+    const a=chart.addLineSeries({color:css('--gold'),lineWidth:2,priceFormat:pf,title:'ذهب 21'});
+    const b=chart.addLineSeries({color:css('--teal'),lineWidth:2,priceFormat:pf,title:'دولار'});
+    a.setData(cur.g);b.setData(cur.f);list=[a,b];
+    const n=cur.g.length,ga=cur.g[n-1].value,fa=cur.f[n-1].value;
+    $('mknote').textContent=`من ${AR(cur.g[0].time)}: 100 جنيه بقوا ${fmt(ga,1)} في الذهب (عيار 21 محسوب) و${fmt(fa,1)} في الدولار. فرق ${fmt(Math.abs(ga-fa),1)} نقطة لصالح ${ga>=fa?'الذهب':'الدولار'}.`;
+  }
+  const n=cur.data.length,span=cur.kind==='cmp'?n:{d:90,w:70,m:36}[S.tf];
+  if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
+  if(cur.kind==='cmp'){cur.data=[]; cur.data=cur.g}
+  showOhlc(cur.kind==='cmp'?null:lastBar());
+  if(cur.kind==='cmp')$('ohlc').innerHTML='&nbsp;';
+}
+function drawHero(){
+  const c=S.gold.slice(-90);if(c.length<5)return;
+  const ys=c.map(x=>x.close),mn=Math.min(...ys),mx=Math.max(...ys);
+  const X=i=>10+i*(780/(c.length-1)),Y=v=>225-(v-mn)/(mx-mn||1)*185;
+  $('hline').setAttribute('d',c.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(x.close).toFixed(1)).join(''));
+  const h=$('hdot');h.setAttribute('cx',X(c.length-1));h.setAttribute('cy',Y(c[c.length-1].close));
+}
+
+/* ---------- what if ---------- */
+function wiRun(){
+  const amt=+$('wiamt').value,date=$('widate').value;const box=$('wires');
+  if(!(amt>0)||!date||!S.gold.length){box.innerHTML='<div class="small">اكتب مبلغ واختار تاريخ.</div>';return}
+  const row=S.gold.find(x=>x.time>=date)||null;
+  const gm=GRAM.length?GRAM[0].time:null;
+  if(!row||!gm||date<gm){box.innerHTML=`<div class="small">التاريخ لازم يكون بعد ${gm?AR(gm):''} (أقدم بيانات عندنا).</div>`;return}
+  const gb=GRAM.find(x=>x.time>=date);const f0=fxAt(gb.time),nowG=g21(),nowF=S.usd;
+  if(!nowG||!nowF){box.innerHTML='<div class="small">بانتظار الأسعار الحية...</div>';return}
+  const grams=amt/gb.close,gv=grams*nowG,gp=pct(amt,gv);
+  const dol=amt/f0,dv=dol*nowF,dp=pct(amt,dv);
+  const win=gv>=dv?'g':'d';
+  box.innerHTML=`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من PAXG)</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
+  <div class="${win==='d'?'win':''}"><h3>دولار</h3><div class="v">${fmt(dv,0)} جنيه</div><div class="small">اشتريت ${fmt(dol,0)}$ بسعر ${fmt(f0,2)} | <b class="${dp>=0?'up':'down'}">${sgn(dp)}</b></div></div>
+  <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
+}
+
+/* ---------- alerts (in page only) ---------- */
+let ALERTS=[];try{ALERTS=JSON.parse(localStorage.getItem('alerts')||'[]')}catch(e){}
+const AN={oz:['أونصة الذهب','$',2],gram:['جرام 21','',0],usd:['الدولار','',2]};
+const curVal=k=>k==='oz'?S.oz:k==='usd'?S.usd:g21();
+function saveAl(){try{localStorage.setItem('alerts',JSON.stringify(ALERTS))}catch(e){}}
+function drawAl(){$('alist').innerHTML=ALERTS.map((a,i)=>`<li><span>${AN[a.k][0]} ${a.dir==='up'?'يعدّي فوق':'ينزل تحت'} <b dir="ltr">${AN[a.k][1]}${fmt(a.lv,AN[a.k][2])}</b></span><button type="button" data-i="${i}" aria-label="حذف التنبيه">✕</button></li>`).join('')||'<li class="small" style="justify-content:center">مفيش تنبيهات.</li>'}
+function toast(msg){const t=document.createElement('div');t.className='toast';t.innerHTML=`<button type="button" aria-label="إغلاق">✕</button>${msg}`;t.querySelector('button').onclick=()=>t.remove();$('toasts').appendChild(t);setTimeout(()=>t.remove(),60000)}
+function checkAlerts(){
+  let hit=false;
+  ALERTS=ALERTS.filter(a=>{const v=curVal(a.k);if(v==null)return true;
+    if((a.dir==='up'&&v>=a.lv)||(a.dir==='down'&&v<=a.lv)){hit=true;
+      const m=`🔔 ${AN[a.k][0]} ${a.dir==='up'?'عدّى فوق':'نزل تحت'} ${AN[a.k][1]}${fmt(a.lv,AN[a.k][2])} (دلوقتي ${AN[a.k][1]}${fmt(v,AN[a.k][2])})`;
+      toast(m);try{if(window.Notification&&Notification.permission==='granted')new Notification('أرقام بتحكي',{body:m})}catch(e){}
+      return false}return true});
+  if(hit){saveAl();drawAl();try{document.title='🔔 '+document.title.replace(/^🔔 /,'')}catch(e){}}
+}
+$('aladd').onclick=()=>{
+  const k=$('alas').value,dir=$('aldir').value,lv=+$('allv').value;const v=curVal(k);
+  if(!(lv>0)){$('allv').focus();return}
+  if(v!=null&&((dir==='up'&&v>=lv)||(dir==='down'&&v<=lv))){toast('السعر الحالي ('+AN[k][1]+fmt(v,AN[k][2])+') '+(dir==='up'?'فوق':'تحت')+' المستوى ده فعلاً. اختار مستوى لسه ما اتعداش.');return}
+  ALERTS.push({k,dir,lv});saveAl();drawAl();
+  try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
+};
+$('alist').onclick=e=>{const i=e.target.dataset.i;if(i!=null){ALERTS.splice(+i,1);saveAl();drawAl()}};
+$('alas').onchange=()=>{const v=curVal($('alas').value);if(v!=null)$('allv').placeholder=fmt(v,AN[$('alas').value][2])};
+
+/* ---------- wiring ---------- */
+function applyTheme(){document.documentElement.dataset.theme=S.theme;$('th').textContent=S.theme==='light'?'☾':'☀';
+  document.querySelector('meta[name=theme-color]').content=S.theme==='light'?'#eaf4f4':'#050a0f';
+  try{localStorage.setItem('theme',S.theme)}catch(e){}
+  if(chart){chart.applyOptions(cTheme());drawChart()}}
+$('th').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme()};
+$('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render()}};
+$('pm').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){S.pm=m;render()}};
+$('g').oninput=$('d').oninput=render;
+$('rf').onclick=()=>refresh();
+$('asset').onclick=e=>{const a=e.target.dataset.a;if(a){S.asset=a;drawChart()}};
+$('tf').onclick=e=>{const t=e.target.dataset.t;if(t){S.tf=t;drawChart()}};
+$('cr').onclick=e=>{const r=e.target.dataset.r;if(r!=null){S.cr=+r;drawChart()}};
+$('wiamt').oninput=$('widate').onchange=wiRun;
+$('wiq').onclick=e=>{const d=e.target.dataset.d;if(d){$('widate').value=dstr(Date.now()-d*864e5);wiRun()}};
+applyTheme();drawAl();
+(async()=>{
+  render();
+  refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
+  const [g,f]=await Promise.allSettled([loadGoldDaily(),loadFxDaily()]);
+  if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;
+  if(!S.gold.length||!S.fx.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
+  GRAM=gramCandles();ST=stories();
+  const mn=GRAM[0].time;$('widate').min=mn;$('widate').max=dstr(Date.now());
+  window.__ready=true;
+  drawHero();if(window.__test)window.__test();drawChart();render();
+})();
