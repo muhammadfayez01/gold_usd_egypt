@@ -1,7 +1,7 @@
 // Bump VERSION on every release. A changed sw.js makes the browser install the new worker.
-const VERSION = '2026-11-28.3';
+const VERSION = '2026-12-06.1';
 const CACHE = 'gold-usd-' + VERSION;
-const SHELL = ['./', './index.html', './lwc.js', './manifest.json', './apple-touch-icon.png', './icon-v2-192.png', './icon-v2-512.png', './icon-192.png', './icon-512.png'];
+const SHELL = ['./', './index.html', './lwc.js', './app.js', './sw-reg.js', './manifest.json', './apple-touch-icon.png', './icon-v2-192.png', './icon-v2-512.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(
@@ -25,6 +25,8 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   // Live price APIs and every other origin: straight to the network, never cached here.
   if (url.origin !== location.origin) return;
+  // latest.json is live data: always straight to the network, never cached as a stale fallback.
+  if (/\/latest\.json$/.test(url.pathname)) return;
   // Our own files: network first (bypassing the HTTP cache), cache only as an offline fallback.
   e.respondWith(
     fetch(url.href, { cache: 'no-store' })
