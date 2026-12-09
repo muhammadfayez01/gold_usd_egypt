@@ -6,9 +6,8 @@
 #
 # Keep this list in step with the repository layout. CNAME stays excluded the way
 # it always has been: GitHub Pages reads the custom domain from the repository
-# itself, not from the built site.
+# itself, not from the built site. The karat recorder and the test suites are no
+# longer in this repository at all; they live in the private gold-karats-history.
 exclude:
   - CNAME
-  - scripts
-  - tests
   - README.md
