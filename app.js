@@ -543,7 +543,11 @@ function wiRun(){
   if(!(amt>0)){box.innerHTML=`<div class="small">التاريخ متظبط على ${AR(date)}. اكتب المبلغ بالجنيه علشان نحسب النتيجة.</div>`;return}
   const gb=GRAM.find(x=>x.time>=date);const f0=fxAt(gb.time),nowG=g21(),nowF=S.usd;
   if(!nowG||!nowF){box.innerHTML='<div class="small">بانتظار الأسعار الحية...</div>';return}
-  const grams=amt/gb.close,gv=grams*nowG,gp=pct(amt,gv);
+  /* GRAM is the 21-karat gram series, so the karat the visitor picked scales the price paid per gram
+     and the price it is worth today alike. The EGP result is the same ratio either way: what the
+     karat changes is how many grams the money bought and what each gram cost. */
+  const kf=S.k/21,gk=gb.close*kf,nowGk=nowG*kf;
+  const grams=amt/gk,gv=grams*nowGk,gp=pct(amt,gv);
   const dol=amt/f0,dv=dol*nowF,dp=pct(amt,dv);
   const win=gv>=dv?'g':'d';
   /* the entry price is spot only from the spot source's first-party date: before that the daily
@@ -554,7 +558,7 @@ function wiRun(){
   const basis=fut
     ?`<div class="basis warn"><b>سعر الشراء ده من عقود COMEX مش Spot</b> (${AR(gb.time)}؛ الـSpot الحقيقي عندنا بيبدأ ${AR(fp)}). المقارنة بسعر النهاردة — وهو Spot — بتبقى بين مصدرين مختلفين.</div>`
     :`<div class="basis">سعر الشراء ده من <b>Spot الذهب</b> الحقيقي يوم ${AR(gb.time)}.</div>`;
-  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من ${fut?'COMEX':'Spot الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
+  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار ${S.k} (محسوب من ${fut?'COMEX':'Spot الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gk,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
   <div class="${win==='d'?'win':''}"><h3>دولار</h3><div class="v">${fmt(dv,0)} جنيه</div><div class="small">اشتريت ${fmt(dol,0)}$ بسعر ${fmt(f0,2)} | <b class="${dp>=0?'up':'down'}">${sgn(dp)}</b></div></div>
   <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
 }
