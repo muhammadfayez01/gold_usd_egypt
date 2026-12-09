@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.gold-api.com https://open.er-api.com https://api.frankfurter.dev https://data-api.binance.vision https://api.exchange.coinbase.com https://getdaleelak.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.gold-api.com https://open.er-api.com https://api.frankfurter.dev https://data-api.binance.vision https://api.exchange.coinbase.com https://getdaleelak.com https://xaus.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#050a0f">
 <meta name="mobile-web-app-capable" content="yes">
@@ -147,6 +147,7 @@ footer{margin-top:30px;text-align:center}
 @keyframes pop{from{transform:translateY(30px);opacity:0}}
 .toggle{width:40px;height:36px;padding:0;font-size:1rem}
 .honest{font-size:.74rem;color:var(--mu);margin-top:8px}
+.honest.warn{color:var(--down);font-weight:700;border:1px solid rgba(255,90,90,.4);background:rgba(255,90,90,.08);border-radius:10px;padding:6px 10px}
 .card,.stage{animation:fadeup .7s both}
 @keyframes fadeup{from{opacity:0;transform:translateY(14px)}}
 [data-theme=light] .nm{filter:drop-shadow(0 0 6px rgba(7,151,140,.35))}
@@ -177,7 +178,7 @@ footer{margin-top:30px;text-align:center}
     </svg>
     <div><span class="tag">أرقام بتحكي</span></div>
     <h1>أسعار الذهب والدولار في مصر</h1>
-    <p class="sub">المنحنى فوق الاسم هو سعر الذهب الحقيقي (PAXG) لآخر 90 يوم</p>
+    <p class="sub">المنحنى فوق الاسم هو سبوت الذهب الحقيقي لآخر 90 يوم</p>
   </section>
 
   <section class="card stage" aria-live="polite">
@@ -204,11 +205,12 @@ footer{margin-top:30px;text-align:center}
 
   <div class="card panel">
     <div class="chead">
-      <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt">PAXG</small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
+      <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt" id="ptgold">سبوت</small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
       <div class="seg" id="tf"><button data-t="d" class="on">يوم</button><button data-t="w">أسبوع</button><button data-t="m">شهر</button></div><div class="seg" id="cr" style="display:none"><button data-r="90">3 شهور</button><button data-r="180">6 شهور</button><button data-r="365" class="on">سنة</button><button data-r="0">الكل</button></div>
     </div>
     <div class="ohlc" id="ohlc">&nbsp;</div>
     <div id="chart"><div class="cmsg sk" id="cmsg">جاري تحميل الشموع...</div></div>
+        <div class="honest" id="gsrc"></div>
         <div class="honest" id="mknote"></div>
   </div>
 
@@ -221,7 +223,7 @@ footer{margin-top:30px;text-align:center}
     <div class="small" id="wihint" style="margin:-2px 0 6px">اختار تاريخ من الأزرار السريعة أو من التقويم.</div>
     <div class="quick" id="wiq"><button type="button" data-d="30">قبل شهر</button><button type="button" data-d="90">قبل 3 شهور</button><button type="button" data-d="180">قبل 6 شهور</button><button type="button" data-d="365">قبل سنة</button></div>
     <div class="res" id="wires"><div class="small">اختار تاريخ علشان تشوف النتيجة.</div></div>
-    <div class="honest">بسعر إغلاق اليوم المختار: الذهب = شموع PAXG محسوبة بالجنيه لعيار 21، والدولار = سعر Frankfurter اليومي. بدون مصنعية ولا فرق بيع وشراء ولا رسوم. اللي حصل في الماضي مش ضمان للمستقبل، ومش نصيحة استثمارية.</div>
+    <div class="honest">بسعر إغلاق اليوم المختار: الذهب = شموع سبوت الذهب محسوبة بالجنيه لعيار 21، والدولار = سعر Frankfurter اليومي. بدون مصنعية ولا فرق بيع وشراء ولا رسوم. اللي حصل في الماضي مش ضمان للمستقبل، ومش نصيحة استثمارية.</div>
   </div>
 
   <div class="card panel" id="alc">
@@ -269,7 +271,7 @@ footer{margin-top:30px;text-align:center}
 <text class="mf" x="98" y="112" text-anchor="middle" style="font-size:42px">MF</text>
     </svg>
     <div class="credit">تصميم وتطوير<b>محمد فايز</b></div>
-    <p class="legal">الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مصادر البيانات: أونصة الذهب اللحظية gold-api.com، والدولار اللحظي open.er-api.com، والدولار اليومي Frankfurter. شموع الذهب = PAXG/USD (توكن مدعوم بأونصة ذهب) من Binance، قريبة من الذهب الفوري لكنها مش نفس السعر. جرام 21 العالمي = محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24)، وشموع الجرام والمقارنة محسوبة من PAXG والدولار اليومي. سعر السوق المحلي من دليلك (getdaleelak.com) سعر تجار للجرام بدون مصنعية ولا دمغة. مش نصيحة استثمارية.</p>
+    <p class="legal">الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مصادر البيانات: أونصة الذهب اللحظية gold-api.com، والدولار اللحظي open.er-api.com، والدولار اليومي Frankfurter. شموع الذهب = سبوت الذهب الحقيقي XAU/USD من xaus.com (يومية، الافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX). لو المصدر مش متاح بنرجع لشموع PAXG من Binance مع تنبيه ظاهر على الصفحة. جرام 21 العالمي = محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24)، وشموع الجرام والمقارنة محسوبة من سبوت الذهب والدولار اليومي. سعر السوق المحلي من دليلك (getdaleelak.com) سعر تجار للجرام بدون مصنعية ولا دمغة. مش نصيحة استثمارية.</p>
   </footer>
 </div>
 
