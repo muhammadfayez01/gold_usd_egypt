@@ -321,6 +321,25 @@ function goldSrcNote(c){
   if(S.goldCache)t+=' <b>نسخة محفوظة على جهازك.</b>';
   return t;
 }
+/* the dollar tab draws USD/EGP, so its note has to describe that series and not the gold candles */
+function usdSrcNote(){
+  const unit=S.tf==='w'?'أسبوع':S.tf==='m'?'شهر':'يوم';
+  const last=S.fx&&S.fx.length?S.fx[S.fx.length-1]:null;
+  let t='الرسم: <b>سعر الدولار</b> USD/EGP من Frankfurter — سعر واحد في اليوم، مش شموع ساعة. ';
+  t+=S.tf==='d'?'الخط نقطة لكل يوم مسجّل عند المصدر.':'الشموع متجمّعة من القيم اليومية، فكل شمعة '+unit+' افتتاحها = إغلاقها = أعلاها = أقلها.';
+  if(last)t+=' آخر نقطة في الرسم هي آخر سعر يومي عند المصدر ('+AR(last.time)+')، والسعر الفوري اللي فوق من open.er-api.com فممكن يختلف عنها.';
+  return t;
+}
+/* the comparison tab draws two indexed lines, not gold candles */
+function cmpSrcNote(){
+  return 'الرسم: <b>مقارنة محسوبة</b> — جرام 21 بالجنيه (شموع Spot الذهب × الدولار اليومي) مقابل الدولار، والاتنين مبدوءين من 100 في أول الفترة، فالأرقام نسبة مش سعر. آخر نقطة في الاتنين هي تقييم النهاردة بالسعر الفوري.';
+}
+/* one note per tab, for the series that tab actually draws */
+function chartSrcNote(c){
+  if(S.asset==='usd')return usdSrcNote();
+  if(S.asset==='cmp')return cmpSrcNote();
+  return goldSrcNote(c);
+}
 const NOTES={
  gold:'شموع <b>Spot الذهب</b> XAU/USD اليومية من xaus.com. الافتتاح = إغلاق اليوم السابق (المصدر مش بيوفر افتتاح)، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.',
  gram:'<b>محسوب:</b> شموع Spot الذهب × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
@@ -461,7 +480,7 @@ function drawChart(){
   const n=cur.data.length,span=cur.kind==='cmp'?n:{d:90,w:70,m:36}[S.tf];
   if(vis&&cur.kind!=='cmp'&&n>2){const to=Math.min(vis.to,n+3);chart.timeScale().setVisibleLogicalRange({from:Math.max(0,Math.min(vis.from,to-5)),to})}
   else if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
-  $('gsrc').innerHTML=goldSrcNote(cur);
+  $('gsrc').innerHTML=chartSrcNote(cur);
   if(cur.kind==='cmp'){cur.data=[]; cur.data=cur.g}
   showOhlc(cur.kind==='cmp'?null:lastBar());
   if(cur.kind==='cmp')$('ohlc').innerHTML='&nbsp;';
