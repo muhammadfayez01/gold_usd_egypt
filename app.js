@@ -480,7 +480,7 @@ function drawChart(){
      the readout first, so the message stands alone instead of labelling gold candles as grams */
   if(!cur.data.length){
     for(const s of list)chart.removeSeries(s);list=[];hovering=false;
-    $('ohlc').innerHTML='&nbsp;';$('hov').innerHTML='&nbsp;';
+    $('ohlc').innerHTML='&nbsp;';$('hov').innerHTML='&nbsp;';$('gsrc').innerHTML='';
     m.classList.remove('sk');m.style.display='flex';m.textContent='مفيش بيانات لهذه الفترة';return}
   m.style.display='none';
   /* keep the visitor's zoom only while the same series is being redrawn (a live tick); a
