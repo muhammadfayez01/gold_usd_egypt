@@ -103,7 +103,10 @@ async function loadSpotDaily(){
   let d=null,mirror=null;
   try{
     const m=await j(SPOT_MIRROR,8000);
-    if(m&&Array.isArray(m.points)&&m.points.length>=60){d=m;mirror=m.mirrored_at?String(m.mirrored_at):null}
+    /* a file without the source's own boundary cannot be trusted to describe itself: without it every
+       candle would be called Spot, which is a claim the source never made. Take the live answer instead. */
+    const declared=m&&typeof m.first_party_from==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.first_party_from);
+    if(m&&Array.isArray(m.points)&&m.points.length>=60&&declared){d=m;mirror=m.mirrored_at?String(m.mirrored_at):null}
   }catch(e){}
   if(!d)d=await jRetry(SPOT_URL,20000);
   const pts=d&&Array.isArray(d.points)?d.points:null;
