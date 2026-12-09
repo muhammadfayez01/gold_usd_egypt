@@ -147,10 +147,14 @@ function stories(){
   if(g.length>35){
     const last=g[g.length-1].close,d1=closeBack(g,1),d7=closeBack(g,7),d30=closeBack(g,30);
     const h24=hourlyBack(24);
-    out.chips=[['24س',pct(h24!=null?h24:d1,last)],['7 أيام',pct(d7,last)],['30 يوم',pct(d30,last)]].filter(c=>c[1]!=null&&isFinite(c[1]));
+    /* One end point for every gold change: the live price the page is showing, never the last
+       candle close. That keeps the 30-day figure one number on the chip, the ounce card and the
+       gram card. Falls back to the last candle only when there is no live spot at all. */
+    const end=S.oz||last;
+    out.chips=[['24س',pct(h24!=null?h24:d1,end)],['7 أيام',pct(d7,end)],['30 يوم',pct(d30,end)]].filter(c=>c[1]!=null&&isFinite(c[1]));
     const w=g.slice(-90);let hi=w[0],lo=w[0];for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
     const ms=lastBefore(g,monthStart());
-    const p7=pct(d7,last),p30=pct(d30,last);
+    const p7=pct(d7,end),p30=pct(d30,end);
     out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على شموع PAXG).`;
     if(S.oz){
       const fh=pct(hi.high,S.oz);
@@ -199,7 +203,7 @@ function render(){
   $('tk').innerHTML=tk+tk;
   if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
-  $('basline').textContent='السعر الكبير فوري من Gold API، ونسب التغير محسوبة على شموع PAXG.';
+  $('basline').textContent='السعر الكبير فوري من Gold API. كل النسب محسوبة على شموع PAXG وتنتهي عند السعر الفوري.';
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
@@ -219,6 +223,10 @@ async function refresh(which){
   /* when any number comes from the saved file, its age is the message that matters, even if live also failed */
   const msg=anyFile?('جزء من الأرقام من ملف محفوظ'+fileAgeText()):(bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':'مباشر | '+new Date().toLocaleTimeString('ar-EG'));
   setStatus(!bad&&!anyFile,msg);
+  /* The sentences are about live numbers, so they are recomputed every time the live side moves.
+     Computing them only once left the 30-day sentences missing for the whole session whenever a
+     price response landed after the candle histories. */
+  if(S.gold&&S.gold.length>35&&S.fx&&S.fx.length>35){GRAM=gramCandles();ST=stories()}
   render();
 }
 
