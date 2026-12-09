@@ -86,7 +86,9 @@ function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify(v.map
 function readHist(k){try{const a=JSON.parse(localStorage.getItem(HIST_KEY[k])||'null');
   if(!Array.isArray(a)||a.length<10)return null;
   return k==='fx'?a.map(r=>({time:r[0],value:r[1]})):a.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]}))}catch(e){return null}}
-async function jRetry(u,t){try{return await j(u,t)}catch(e){return await j(u,t)}}
+/* a second attempt after a pause, not back to back: two immediate requests to the same host on a
+   rate-limited IP both fail in the same window and double the pressure */
+async function jRetry(u,t){try{return await j(u,t)}catch(e){await new Promise(r=>setTimeout(r,2500));return await j(u,t)}}
 /* ---------- gold history: real spot first, PAXG only as a stated fallback ---------- */
 /* xaus.com serves 1,259 daily points (close/high/low) and allows cross-origin reads. It has no
    open, so a day's open is the previous day's close: one rule for the whole series, which also
@@ -581,9 +583,10 @@ $('alas').onchange=()=>{const v=curVal($('alas').value);if(v!=null)$('allv').pla
    for the whole session, and the PAXG series only reaches March 2024, so the past calculator's date
    floor quietly moves with it. While the page is drawing the fallback, retry the Spot series; when
    it answers, rebuild everything the series drives, including that floor. */
-let healing=false;
+let healing=false,healFails=0,healNext=0;
 async function healSpot(){
-  if(S.goldSrc!=='paxg'||healing)return false;
+  if(S.goldSrc!=='paxg')return 'skip';
+  if(healing)return 'busy';
   healing=true;
   try{
     const out=await loadSpotDaily();
@@ -593,9 +596,17 @@ async function healSpot(){
     $('widate').min=GRAM[0].time;$('widate').max=dstr(Date.now());
     if($('widate').value)wiRun();
     render();drawHero();drawChart();
-    return true;
-  }catch(e){return false}
+    return 'healed';
+  }catch(e){return 'failed'}
   finally{healing=false}
+}
+/* the tick stays five minutes, but a heal that keeps failing waits 15 then 30 minutes before the
+   next attempt: retrying every five minutes on a rate-limited connection only keeps it limited */
+async function healTick(){
+  if(Date.now()<healNext)return;
+  const r=await healSpot();
+  if(r==='failed'){healFails++;const wait=[0,15*60000,30*60000][Math.min(healFails,2)]||30*60000;healNext=Date.now()+wait}
+  else if(r==='healed'||r==='skip'){healFails=0;healNext=0}
 }
 
 /* ---------- wiring ---------- */
@@ -621,8 +632,8 @@ applyTheme();drawAl();
   render();
   refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
   /* on the fallback: retry the Spot series on the five-minute tick and when the tab comes back */
-  setInterval(()=>{healSpot()},300000);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')healSpot()});
+  setInterval(()=>{healTick()},300000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){healNext=0;healTick()}});
   const [g,f]=await Promise.allSettled([loadGoldDaily(),loadFxDaily()]);
   if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;
   /* the PAXG hourly feed is only fetched when the fallback series is the one being drawn */
