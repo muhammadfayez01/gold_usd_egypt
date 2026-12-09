@@ -1,11 +1,11 @@
 name: Update site data
 
-# Every 20 minutes: refresh latest.json (dollar rate + gold price) for mofayez.com.
-# About every 5 days: refresh the two dashboard screenshots the site shows.
+# Every Hour: refresh latest.json (dollar rate + gold price) for mofayez.com.
+# Every day: refresh the two dashboard screenshots the site shows.
 on:
   schedule:
     - cron: '0 * * * *'
-    - cron: '41 5 */5 * *'
+    - cron: '41 5 * * *'
   workflow_dispatch:
 
 permissions:
