@@ -205,7 +205,7 @@ function stories(){
        candle while the headline is still a placeholder would be two numbers disagreeing about
        what "now" is, which is the one thing the page must never show */
     if(S.oz)out.chips=[['اليوم',day],['7 أيام',p7],['30 يوم',out.g30]].filter(c=>c[1]!=null&&isFinite(c[1]));
-    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على ${S.goldSrc==='paxg'?'شموع PAXG':'سبوت الذهب'}).`;
+    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على ${S.goldSrc==='paxg'?'شموع PAXG':'Spot الذهب'}).`;
     if(S.oz){
       const fh=pct(hi.high,S.oz);
       out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
@@ -267,7 +267,7 @@ function render(){
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
   $('basline').textContent=srcLine();
   $('basline').className='honest'+((S.goldSrc==='paxg'||S.goldCache)?' warn':'');
-  const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'سبوت';
+  const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'Spot';
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
@@ -299,13 +299,13 @@ async function refresh(which){
 /* what the page is drawing, said plainly, including every case where it is not the primary */
 function srcLine(){
   const stale=S.gold.length?AR(S.gold[S.gold.length-1].time):'';
-  if(S.goldSrc==='paxg')return 'الرسم والنسب على شموع PAXG (توكن ذهب) لأن سبوت الذهب مش متاح دلوقتي — الرقم الكبير سبوت، فممكن يختلف عن الشارت.'+(S.goldCache?' نسخة محفوظة من '+stale+'.':'');
-  if(S.goldCache)return 'الشموع من نسخة سبوت محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
-  return 'السعر الكبير فوري من Gold API. الشموع والنسب من سبوت الذهب الحقيقي (xaus.com)، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.';
+  if(S.goldSrc==='paxg')return 'الرسم والنسب على شموع PAXG (توكن ذهب) لأن Spot الذهب مش متاح دلوقتي — الرقم الكبير Spot، فممكن يختلف عن الشارت.'+(S.goldCache?' نسخة محفوظة من '+stale+'.':'');
+  if(S.goldCache)return 'الشموع من نسخة Spot محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
+  return 'السعر الكبير فوري من Gold API. الشموع والنسب من Spot الذهب الحقيقي (xaus.com)، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.';
 }
 /* which of the visible candles are real spot and which are the futures portion of the history */
 function goldSrcNote(c){
-  if(S.goldSrc==='paxg')return 'الرسم: شموع <b>PAXG</b> (توكن) — مش سبوت. المصدر الأساسي مش متاح، ودي نسخة بديلة.';
+  if(S.goldSrc==='paxg')return 'الرسم: شموع <b>PAXG</b> (توكن) — مش Spot. المصدر الأساسي مش متاح، ودي نسخة بديلة.';
   const all=(c&&c.data)||[];
   const span={d:90,w:70,m:36}[S.tf]||90;
   const d=all.slice(-span);
@@ -313,19 +313,19 @@ function goldSrcNote(c){
   const fut=fp?d.filter(x=>x.time<fp).length:0;
   const live=d.length-fut;
   const unit=S.tf==='w'?'أسبوع':S.tf==='m'?'شهر':'يوم';
-  let t='الرسم: <b>سبوت الذهب</b> من xaus.com. ';
-  if(!fp||!fut)t+='كل الشموع الظاهرة ('+live+' '+unit+') سبوت حقيقي.';
-  else if(!live)t+='كل الشموع الظاهرة ('+fut+' '+unit+') قبل '+AR(fp)+'، وهي عقود COMEX مش سبوت.';
-  else t+='آخر '+live+' '+unit+' سبوت حقيقي، والـ'+fut+' '+unit+' اللي قبلهم (قبل '+AR(fp)+') عقود COMEX مش سبوت.';
+  let t='الرسم: <b>Spot الذهب</b> من xaus.com. ';
+  if(!fp||!fut)t+='كل الشموع الظاهرة ('+live+' '+unit+') Spot حقيقي.';
+  else if(!live)t+='كل الشموع الظاهرة ('+fut+' '+unit+') قبل '+AR(fp)+'، وهي عقود COMEX مش Spot.';
+  else t+='آخر '+live+' '+unit+' Spot حقيقي، والـ'+fut+' '+unit+' اللي قبلهم (قبل '+AR(fp)+') عقود COMEX مش Spot.';
   t+=' الافتتاح = إغلاق اليوم السابق، وآخر شمعة = السعر الفوري اللي فوق.';
   if(S.goldCache)t+=' <b>نسخة محفوظة على جهازك.</b>';
   return t;
 }
 const NOTES={
- gold:'شموع <b>سبوت الذهب</b> XAU/USD اليومية من xaus.com. الافتتاح = إغلاق اليوم السابق (المصدر مش بيوفر افتتاح)، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.',
- gram:'<b>محسوب:</b> شموع سبوت الذهب × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
+ gold:'شموع <b>Spot الذهب</b> XAU/USD اليومية من xaus.com. الافتتاح = إغلاق اليوم السابق (المصدر مش بيوفر افتتاح)، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.',
+ gram:'<b>محسوب:</b> شموع Spot الذهب × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
  usd:'سعر الدولار اليومي من <b>Frankfurter</b> (سعر واحد في اليوم، مش شموع ساعة). في "يوم" خط، وفي "أسبوع/شهر" شموع من القيم اليومية.',
- cmp:'<b>مقارنة محسوبة:</b> جرام الذهب عيار 21 بالجنيه (من سبوت الذهب × الدولار) مقابل سعر الدولار، الاتنين مبدوءين من 100 في أول الفترة. بيانات يومية، مرجعية.'
+ cmp:'<b>مقارنة محسوبة:</b> جرام الذهب عيار 21 بالجنيه (من Spot الذهب × الدولار) مقابل سعر الدولار، الاتنين مبدوءين من 100 في أول الفترة. بيانات يومية، مرجعية.'
 };
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let chart=null,list=[],cur=null,hovering=false,visKey=null;
@@ -350,7 +350,7 @@ function onCross(p){
   const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
   if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
     const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
-    $('hov').textContent='سعر إغلاق '+(S.goldSrc==='paxg'?'PAXG':'سبوت الذهب')+' يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
+    $('hov').textContent='سعر إغلاق '+(S.goldSrc==='paxg'?'PAXG':'Spot الذهب')+' يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
   else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(S.oz,2)}
 }
 function showOhlc(b){
@@ -506,9 +506,9 @@ function wiRun(){
   const fp=SPOT_META.firstParty;
   const fut=fp&&gb.time<fp;
   const basis=fut
-    ?`<div class="basis warn"><b>سعر الشراء ده من عقود COMEX مش سبوت</b> (${AR(gb.time)}؛ السبوت الحقيقي عندنا بيبدأ ${AR(fp)}). المقارنة بسعر النهاردة — وهو سبوت — بتبقى بين مصدرين مختلفين.</div>`
-    :`<div class="basis">سعر الشراء ده من <b>سبوت الذهب</b> الحقيقي يوم ${AR(gb.time)}.</div>`;
-  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من ${fut?'COMEX':'سبوت الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
+    ?`<div class="basis warn"><b>سعر الشراء ده من عقود COMEX مش Spot</b> (${AR(gb.time)}؛ الـSpot الحقيقي عندنا بيبدأ ${AR(fp)}). المقارنة بسعر النهاردة — وهو Spot — بتبقى بين مصدرين مختلفين.</div>`
+    :`<div class="basis">سعر الشراء ده من <b>Spot الذهب</b> الحقيقي يوم ${AR(gb.time)}.</div>`;
+  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من ${fut?'COMEX':'Spot الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
   <div class="${win==='d'?'win':''}"><h3>دولار</h3><div class="v">${fmt(dv,0)} جنيه</div><div class="small">اشتريت ${fmt(dol,0)}$ بسعر ${fmt(f0,2)} | <b class="${dp>=0?'up':'down'}">${sgn(dp)}</b></div></div>
   <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
 }
