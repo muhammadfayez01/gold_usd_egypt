@@ -1,7 +1,7 @@
 const OZ_G=31.1035, KARATS=[24,22,21,18];
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>n==null||isNaN(n)?'--':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
+const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],goldH:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
 try{S.theme=localStorage.getItem('theme')||'dark'}catch(e){}
 document.documentElement.dataset.theme=S.theme;
 async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
@@ -14,6 +14,7 @@ async function loadGold(){const d=await j('https://api.gold-api.com/price/XAU',8
 async function loadUsd(){const d=await j('https://open.er-api.com/v6/latest/USD',8000);const v=Number(d&&d.rates&&d.rates.EGP);if(d.result!=='success'||!Number.isFinite(v)||v<=0)throw new Error('bad');S.prevUsd=S.usd;S.usd=v;S.usdAt=d.time_last_update_unix?new Date(d.time_last_update_unix*1000):null;S.src.usd='live'}
 /* fallback: latest.json written by the GitHub Actions cron, same origin */
 async function loadLatest(){try{const d=await j('latest.json',8000);const u=Number(d&&d.usdEgp),o=Number(d&&d.xauUsd);
+  S.fileAt=d&&d.generatedAt?new Date(d.generatedAt):null;
   if(S.usd==null&&Number.isFinite(u)&&u>0){S.usd=u;const t=d.usdEgpUpdatedAt||d.generatedAt;S.usdAt=t?new Date(t):null;S.src.usd='file'}
   if(S.oz==null&&Number.isFinite(o)&&o>0){S.oz=o;S.ozAt=d.xauUpdatedAt?new Date(d.xauUpdatedAt):null;S.src.oz='file'}}catch(e){}}
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,15 +28,16 @@ async function loadLocal(){
     const sell=a.directions&&a.directions.sell&&a.directions.sell.best&&+a.directions.sell.best.value;
     const glob=a.global&&+a.global.value;const at=new Date(a.observedAt);
     if(!(buy>0&&sell>0&&glob>0)||isNaN(at))throw new Error('bad data');
-    if(a.freshness&&a.freshness.stale){LOCAL.msg='بيانات السوق المحلي عند المصدر قديمة (stale)';throw new Error('stale')}
-    if(Date.now()-at>3*3600e3){LOCAL.msg='آخر تحديث للسوق المحلي من أكتر من 3 ساعات';throw new Error('old')}
+    /* staleness is shown, not hidden: the last known local price is still the most useful number */
+    const ageH=(Date.now()-at)/3600000;
+    LOCAL.stale=ageH>3||!!(a.freshness&&a.freshness.stale);
     if(Math.abs(buy/glob-1)>0.15||Math.abs(sell/glob-1)>0.15){LOCAL.msg='الأرقام المحلية بعيدة جداً عن العالمي ومش مقبولة';throw new Error('outlier')}
     if(S.oz&&S.usd&&Math.abs(glob/g21()-1)>0.03){LOCAL.msg='السعر العالمي عند المصدر مش متطابق مع حسابنا';throw new Error('mismatch')}
     LOCAL.buy=buy;LOCAL.sell=sell;LOCAL.glob=glob;LOCAL.at=at;
     LOCAL.sellers=(a.sellers||[]).filter(x=>+x.buy>0&&+x.sell>0).map(x=>({n:x.sellerAr||x.seller,buy:+x.buy,sell:+x.sell}));
     LOCAL.series=(a.series||[]).filter(x=>+x.sellLo>0&&+x.buyHi>0&&+x.global>0);
     LOCAL.ok=true;LOCAL.msg='';
-  }catch(e){if(!LOCAL.msg)LOCAL.msg='تعذر جلب السوق المحلي من دليلك';LOCAL.ok=false}
+  }catch(e){if(!LOCAL.msg)LOCAL.msg='تعذر جلب السوق المحلي من دليلك دلوقتي';LOCAL.ok=false}
 }
 function gapStory(){
   const sr=LOCAL.series;if(sr.length<5)return '';
@@ -50,15 +52,17 @@ function renderLocal(){
     b.innerHTML='<div class="small" style="color:var(--gold)"><b>'+esc(LOCAL.msg||'جاري جلب سعر السوق المحلي...')+'</b>. بنعرض السعر العالمي المحسوب (مرجعي): سعر السوق في مصر غالباً أعلى بنسبة بسيطة.</div>';
     src.innerHTML='';$('pmnote').textContent=LOCAL.msg?'الأسعار المعروضة دلوقتي: عالمي محسوب (مرجعي، بدون مصنعية).':'';return}
   const gb=pct(LOCAL.glob,LOCAL.buy),gs=pct(LOCAL.glob,LOCAL.sell);
-  const mins=Math.max(0,Math.round((Date.now()-LOCAL.at)/60000));
+  const ageH=(Date.now()-LOCAL.at)/3600000;
+  const ageTxt=ageH>=1.5?`منذ ${Math.round(ageH)} ساعة`:`منذ ${Math.max(1,Math.round(ageH*60))} دقيقة`;
+  const staleWarn=LOCAL.stale?`<div class="honest" style="color:var(--gold);margin:0 0 8px"><b>السعر المحلي قديم:</b> آخر تسجيل ${LOCAL.at.toLocaleString('ar-EG')} (${ageTxt}). معروض لأنه آخر رقم معروف، وممكن يكون اتحرك من ساعتها.</div>`:'';
   const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
-  b.innerHTML=`<div class="res">
+  b.innerHTML=staleWarn+`<div class="res">
    <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
    <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
    <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(LOCAL.glob,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
    <div class="story big2" style="text-align:right;margin-top:12px">${esc(gapStory())}</div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
-  src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${LOCAL.at.toLocaleTimeString('ar-EG')} (من ${mins} دقيقة). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
+  src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${LOCAL.at.toLocaleString('ar-EG')} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
   $('pmnote').textContent=useLocal()?'الجرام والجنيه الذهب بيتحسبوا على أحسن سعر شراء عند التجار (دليلك) لعيار 21، وباقي العيارات بنسبة العيار إلى 21 (افتراض، مش سعر مسجل لكل عيار).':'الأسعار المعروضة: عالمي محسوب (مرجعي، بدون فرق السوق ولا مصنعية).';
 }
 const g21=()=>S.oz&&S.usd?S.oz/OZ_G*S.usd*21/24:null;
@@ -75,19 +79,47 @@ function subLine(id,parts){const el=$(id);if(!el)return;el.textContent='';if(!pa
 
 /* ---------- daily data ---------- */
 const dstr=ms=>new Date(ms).toISOString().slice(0,10);
+/* Last good history, kept on the device. This replaces the old data/market.json fallback,
+   which never existed on the site and answered 404. */
+const HIST_KEY={gold:'hist:gold',fx:'hist:fx'};
+function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify(v.map(x=>k==='gold'?[x.time,x.open,x.high,x.low,x.close]:[x.time,x.value])))}catch(e){}}
+function readHist(k){try{const a=JSON.parse(localStorage.getItem(HIST_KEY[k])||'null');
+  if(!Array.isArray(a)||a.length<10)return null;
+  return k==='gold'?a.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]})):a.map(r=>({time:r[0],value:r[1]}))}catch(e){return null}}
+async function jRetry(u,t){try{return await j(u,t)}catch(e){return await j(u,t)}}
 async function loadGoldDaily(){
-  try{const d=await j('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1d&limit=1000');
-    return d.map(k=>({time:dstr(k[0]),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}
-  catch(e1){try{const d=await j('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=86400');
-    return d.map(k=>({time:dstr(k[0]*1000),low:+k[1],high:+k[2],open:+k[3],close:+k[4]})).sort((a,b)=>a.time<b.time?-1:1)}
-  catch(e2){const m=await j('data/market.json');return m.gold}}
+  let out=null;
+  try{const d=await jRetry('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1d&limit=1000',20000);
+    out=d.map(k=>({time:dstr(k[0]),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}
+  catch(e1){try{const d=await jRetry('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=86400',20000);
+    out=d.map(k=>({time:dstr(k[0]*1000),low:+k[1],high:+k[2],open:+k[3],close:+k[4]})).sort((a,b)=>a.time<b.time?-1:1)}catch(e2){}}
+  if(out&&out.length){saveHist('gold',out);S.histSrc='live';return out}
+  const cached=readHist('gold');
+  if(cached){S.histSrc='cache';return cached}
+  throw new Error('no gold history')
 }
 async function loadFxDaily(){
+  let out=null;
   try{const from=dstr(Date.now()-3*365*864e5);
-    const d=await j('https://api.frankfurter.dev/v2/rates?base=USD&quotes=EGP&from='+from);
-    return d.map(r=>({time:r.date,value:+r.rate}))}
-  catch(e){const m=await j('data/market.json');return m.fx}
+    const d=await jRetry('https://api.frankfurter.dev/v2/rates?base=USD&quotes=EGP&from='+from,20000);
+    out=d.map(r=>({time:r.date,value:+r.rate}))}catch(e){}
+  if(out&&out.length){saveHist('fx',out);return out}
+  const cached=readHist('fx');
+  if(cached){S.histSrc='cache';return cached}
+  throw new Error('no fx history')
 }
+/* 1h PAXG candles: only used to measure the last 24 hours on one basis (PAXG to PAXG). */
+async function loadGoldHourly(){
+  try{const d=await j('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1h&limit=30',12000);
+    return d.map(k=>({time:+k[0],close:+k[4]}))}catch(e){return []}
+}
+function hourlyBack(h){const a=S.goldH;if(!a.length)return null;
+  const tgt=a[a.length-1].time-h*3600e3;let r=null;
+  for(const x of a){if(x.time<=tgt)r=x.close;else break}return r}
+/* the site's "now" for a valuation: live spot x live USD, never a candle close */
+const nowGram=()=>g21();
+/* a change too small to print as a number is said in words, never rounded to 0.0% */
+const fmtPct=p=>Math.abs(p)<0.05?'بدون تغير يذكر':fmt(Math.abs(p),1)+'%';
 function fxAt(date){const a=S.fx;let lo=0,hi=a.length-1,r=null;
   while(lo<=hi){const m=(lo+hi)>>1;if(a[m].time<=date){r=a[m].value;lo=m+1}else hi=m-1}return r}
 function groupKey(date,tf){
@@ -107,33 +139,40 @@ const up=(p,m,f)=>p>=0?m:f;
 function closeBack(arr,n,key='close'){return arr.length>n?arr[arr.length-1-n][key]:null}
 function lastBefore(arr,date,key='close'){let r=null;for(const x of arr){if(x.time<date)r=x;else break}return r?r[key]:null}
 function monthStart(){return dstr(Date.now()).slice(0,7)+'-01'}
+/* Basis rule, applied everywhere: a change is measured PAXG to PAXG; a valuation (what it is worth
+   now) is live spot x live USD. Each sentence names the basis it used. */
 function stories(){
   const out={};
   const g=S.gold;
   if(g.length>35){
     const last=g[g.length-1].close,d1=closeBack(g,1),d7=closeBack(g,7),d30=closeBack(g,30);
-    out.chips=[['24س',pct(d1,last)],['7 أيام',pct(d7,last)],['30 يوم',pct(d30,last)]];
+    const h24=hourlyBack(24);
+    out.chips=[['24س',pct(h24!=null?h24:d1,last)],['7 أيام',pct(d7,last)],['30 يوم',pct(d30,last)]].filter(c=>c[1]!=null&&isFinite(c[1]));
     const w=g.slice(-90);let hi=w[0],lo=w[0];for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
     const ms=lastBefore(g,monthStart());
-    const p7=pct(d7,last),p30=pct(d30,last),fh=pct(hi.high,last);
-    out.oz=`الأونصة (PAXG) ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم.`;
-    out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,last),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,last)),1)}%.`:'.');
-    out.big+=` (أقل سعر في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
+    const p7=pct(d7,last),p30=pct(d30,last);
+    out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على شموع PAXG).`;
+    if(S.oz){
+      const fh=pct(hi.high,S.oz);
+      out.big=out.oz+` أعلى إغلاق في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
+      out.big+=` (أقل إغلاق في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
+    }else{out.big=out.oz}
   }
   const f=S.fx;
-  if(f.length>35){
-    const last=f[f.length-1].value,d30=f[f.length-31]?f[f.length-31].value:f[0].value;
+  if(f.length>35&&S.usd){
+    const d30=f[f.length-31]?f[f.length-31].value:f[0].value;
     const y=f.slice(-365);let hi=y[0];for(const x of y)if(x.value>hi.value)hi=x;
-    const p=pct(d30,last);
-    out.usd=`الدولار ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(last,2)} جنيه). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
+    const p=pct(d30,S.usd);
+    out.usd=`الدولار ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(S.usd,2)} جنيه، والسعر الحالي فوري). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
   }
-  if(GRAM.length>35&&f.length>35){
-    const n=GRAM.length,lastG=GRAM[n-1].close,g30=GRAM[n-31].close;
-    const ozp=pct(S.gold[n-31].close,S.gold[n-1].close);
-    const fxp=pct(fxAt(S.gold[n-31].time),fxAt(S.gold[n-1].time));
-    const p=pct(g30,lastG);
-    out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم (محسوب). الذهب بالدولار ${up(ozp,'زاد','قلّ')} ${fmt(Math.abs(ozp),1)}% والدولار ${up(fxp,'زاد','قلّ')} ${fmt(Math.abs(fxp),1)}%.`;
-    const diff=(lastG-g30)*8;
+  const nowG=nowGram();
+  if(GRAM.length>35&&f.length>35&&nowG!=null&&S.usd){
+    const n=GRAM.length,g30=GRAM[n-31].close;
+    const ozp=pct(S.gold[n-31].close,S.oz);
+    const fxp=pct(fxAt(S.gold[n-31].time),S.usd);
+    const p=pct(g30,nowG);
+    out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}، والاتنين مع بعض بيفسّروا الحركة.`;
+    const diff=(nowG-g30)*8;
     out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
   }
   return out;
@@ -149,8 +188,9 @@ function render(){
   subLine('ozsub',S.ozAt?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(S.oz*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),S.ozAt.toLocaleTimeString('ar-EG')]:null);
   $('kl').textContent='عيار '+S.k;
   const g=gramPrice(S.k);setNum('gram',g,0);
-  $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)':'عالمي محسوب'):'';
-  const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية':'عالمي محسوب، بدون مصنعية';
+  const localAge=useLocal()&&LOCAL.stale?` · مسجّل ${LOCAL.at.toLocaleTimeString('ar-EG')}`:'';
+  $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)'+localAge:'عالمي محسوب'):'';
+  const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
   $('tb').innerHTML=KARATS.map(k=>`<tr><td>عيار ${k}</td><td class="n">${fmt(gramPrice(k),0)}</td></tr>`).join('');
   $('gres').textContent=g?fmt((+$('g').value||0)*g,0)+' جنيه':'--';
   $('dres').textContent=S.usd?fmt((+$('d').value||0)*S.usd,2)+' جنيه':'--';
@@ -159,9 +199,16 @@ function render(){
   $('tk').innerHTML=tk+tk;
   if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
+  $('basline').textContent='السعر الكبير فوري من Gold API، ونسب التغير محسوبة على شموع PAXG.';
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
+}
+function fileAgeText(){
+  if(!S.fileAt||isNaN(S.fileAt))return '';
+  const h=(Date.now()-S.fileAt.getTime())/3600000;
+  const age=h>=1?`عمره ${Math.round(h)} ساعة`:`عمره ${Math.max(1,Math.round(h*60))} دقيقة`;
+  return ` (${age}، آخر تحديث ${S.fileAt.toLocaleString('ar-EG')})`;
 }
 function setStatus(ok,msg){$('dot').className='dot '+(ok?'live':'err');$('st').textContent=msg}
 async function refresh(which){
@@ -169,7 +216,9 @@ async function refresh(which){
   const res=await Promise.allSettled(jobs);const bad=res.filter(r=>r.status==='rejected').length;
   if(S.oz==null||S.usd==null)await loadLatest();
   const anyFile=S.src.oz==='file'||S.src.usd==='file';
-  setStatus(!bad&&!anyFile,bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':(anyFile?'جزء من الأرقام من ملف محفوظ، ووقته مكتوب تحته':'مباشر | '+new Date().toLocaleTimeString('ar-EG')));
+  /* when any number comes from the saved file, its age is the message that matters, even if live also failed */
+  const msg=anyFile?('جزء من الأرقام من ملف محفوظ'+fileAgeText()):(bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':'مباشر | '+new Date().toLocaleTimeString('ar-EG'));
+  setStatus(!bad&&!anyFile,msg);
   render();
 }
 
@@ -213,10 +262,18 @@ function showOhlc(b){
     el.innerHTML=`<span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%</span>`}
   else el.innerHTML=`<span><b>${f(b.value)}</b></span>`;
 }
+/* replace the newest candle's close with the live computed value, so a chart's last point
+   never disagrees with the cards above it. */
+function liveLast(d){
+  const v=nowGram();if(!d.length||v==null)return d;
+  const out=d.slice(),last=out[out.length-1];
+  out[out.length-1]={time:last.time,open:last.open,close:v,high:Math.max(last.high!=null?last.high:v,v),low:Math.min(last.low!=null?last.low:v,v)};
+  return out;
+}
 function seriesData(){
   const a=S.asset,tf=S.tf;
   if(a==='gold')return {kind:'candle',data:aggregate(S.gold,tf),dec:2,pre:'$'};
-  if(a==='gram')return {kind:'candle',data:aggregate(GRAM,tf),dec:0,pre:''};
+  if(a==='gram')return {kind:'candle',data:liveLast(aggregate(GRAM,tf)),dec:0,pre:''};
   if(a==='usd'){if(tf==='d')return {kind:'line',data:S.fx,dec:3,pre:''};
     const f=S.fx.map(x=>({time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}));
     return {kind:'candle',data:aggregate(f,tf),dec:3,pre:''}}
@@ -225,7 +282,16 @@ function seriesData(){
   const from=S.cr?dstr(Date.now()-S.cr*864e5):'0000';
   g=g.filter(x=>x.time>=from);if(!g.length)return {kind:'cmp',data:[],dec:1,pre:''};
   const g0=g[0].close,f0=fxAt(g[0].time);
-  return {kind:'cmp',data:g,dec:1,pre:'',g:g.map(x=>({time:x.time,value:x.close/g0*100})),f:g.map(x=>({time:x.time,value:fxAt(x.time)/f0*100}))};
+  const gs=g.map(x=>({time:x.time,value:x.close/g0*100}));
+  const fs=g.map(x=>({time:x.time,value:fxAt(x.time)/f0*100}));
+  /* the last point is today's valuation, so the chart ends on the same number the calculator uses */
+  const nowG=nowGram();
+  if(nowG!=null&&S.usd){
+    const t=dstr(Date.now());
+    if(gs[gs.length-1].time===t){gs[gs.length-1].value=nowG/g0*100;fs[fs.length-1].value=S.usd/f0*100}
+    else{gs.push({time:t,value:nowG/g0*100});fs.push({time:t,value:S.usd/f0*100})}
+  }
+  return {kind:'cmp',data:g,dec:1,pre:'',g:gs,f:fs};
 }
 function markers(c){
   const d=c.data;if(!d||d.length<3)return[];
@@ -348,8 +414,8 @@ applyTheme();drawAl();
 (async()=>{
   render();
   refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
-  const [g,f]=await Promise.allSettled([loadGoldDaily(),loadFxDaily()]);
-  if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;
+  const [g,f,h]=await Promise.allSettled([loadGoldDaily(),loadFxDaily(),loadGoldHourly()]);
+  if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;if(h.status==='fulfilled')S.goldH=h.value;
   if(!S.gold.length||!S.fx.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
   GRAM=gramCandles();ST=stories();
   const mn=GRAM[0].time;$('widate').min=mn;$('widate').max=dstr(Date.now());
