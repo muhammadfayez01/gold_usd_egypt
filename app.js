@@ -205,8 +205,8 @@ function stories(){
     if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على ${S.goldSrc==='paxg'?'شموع PAXG':'سبوت الذهب'}).`;
     if(S.oz){
       const fh=pct(hi.high,S.oz);
-      out.big=out.oz+` أعلى إغلاق في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
-      out.big+=` (أقل إغلاق في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
+      out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
+      out.big+=` (أقل سعر في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
     }else{out.big=out.oz}
   }
   const f=S.fx;
@@ -322,7 +322,7 @@ const NOTES={
  gold:'شموع <b>سبوت الذهب</b> XAU/USD اليومية من xaus.com. الافتتاح = إغلاق اليوم السابق (المصدر مش بيوفر افتتاح)، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.',
  gram:'<b>محسوب:</b> شموع سبوت الذهب × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
  usd:'سعر الدولار اليومي من <b>Frankfurter</b> (سعر واحد في اليوم، مش شموع ساعة). في "يوم" خط، وفي "أسبوع/شهر" شموع من القيم اليومية.',
- cmp:'<b>مقارنة محسوبة:</b> جرام الذهب عيار 21 بالجنيه (من PAXG × الدولار) مقابل سعر الدولار، الاتنين مبدوءين من 100 في أول الفترة. بيانات يومية، مرجعية.'
+ cmp:'<b>مقارنة محسوبة:</b> جرام الذهب عيار 21 بالجنيه (من سبوت الذهب × الدولار) مقابل سعر الدولار، الاتنين مبدوءين من 100 في أول الفترة. بيانات يومية، مرجعية.'
 };
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let chart=null,list=[],cur=null,hovering=false,visKey=null;
@@ -347,7 +347,7 @@ function onCross(p){
   const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
   if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
     const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
-    $('hov').textContent='سعر إغلاق PAXG يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
+    $('hov').textContent='سعر إغلاق '+(S.goldSrc==='paxg'?'PAXG':'سبوت الذهب')+' يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
   else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(S.oz,2)}
 }
 function showOhlc(b){
