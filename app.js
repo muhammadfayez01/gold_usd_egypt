@@ -1,4 +1,7 @@
 const OZ_G=31.1035, KARATS=[24,22,21,18];
+/* 22k is in the list above but nothing records it yet, so every karat except 21 on this page is
+   computed from the 21k price by purity. The page says so wherever such a number is shown. */
+const KNOTE='عيار 18 و22 و24 محسوبين من عيار 21 بنسبة النقاء، سعر سوق مش أرخص محل.';
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>n==null||isNaN(n)?'--':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],goldH:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
@@ -282,6 +285,7 @@ function render(){
   $('basline').textContent=srcLine();
   $('basline').className='honest'+((S.goldSrc==='paxg'||S.goldCache)?' warn':'');
   const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'';
+  const kn=$('knote');if(kn)kn.textContent=KNOTE;
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
@@ -557,8 +561,8 @@ function wiRun(){
   const fut=fp&&gb.time<fp;
   const basis=fut
     ?`<div class="basis warn"><b>سعر الشراء ده من عقود COMEX مش Spot</b> (${AR(gb.time)}؛ الـSpot الحقيقي عندنا بيبدأ ${AR(fp)}). المقارنة بسعر النهاردة — وهو Spot — بتبقى بين مصدرين مختلفين.</div>`
-    :`<div class="basis">سعر الشراء ده من <b>Spot الذهب</b> الحقيقي يوم ${AR(gb.time)}.</div>`;
-  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار ${S.k} (محسوب من ${fut?'COMEX':'Spot الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gk,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
+    :`<div class="basis">سعر الشراء ده محسوب من <b>Spot الذهب</b> الحقيقي يوم ${AR(gb.time)}.</div>`;
+  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار ${S.k} (محسوب من ${fut?'COMEX':'Spot الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gk,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div>${S.k===21?'':'<div class="small" style="margin-top:4px">'+KNOTE+'</div>'}</div>
   <div class="${win==='d'?'win':''}"><h3>دولار</h3><div class="v">${fmt(dv,0)} جنيه</div><div class="small">اشتريت ${fmt(dol,0)}$ بسعر ${fmt(f0,2)} | <b class="${dp>=0?'up':'down'}">${sgn(dp)}</b></div></div>
   <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
 }
