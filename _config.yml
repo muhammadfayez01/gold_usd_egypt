@@ -1,0 +1,14 @@
+# GitHub Pages builds this repository with Jekyll, straight from the repository
+# root, so every tracked file would be served at gold.mofayez.com. The entries
+# below are the working files that are not part of the site. An excluded path is
+# never copied into the built site, so it stops being reachable at all instead of
+# merely dropping off a listing.
+#
+# Keep this list in step with the repository layout. CNAME stays excluded the way
+# it always has been: GitHub Pages reads the custom domain from the repository
+# itself, not from the built site.
+exclude:
+  - CNAME
+  - scripts
+  - tests
+  - README.md
