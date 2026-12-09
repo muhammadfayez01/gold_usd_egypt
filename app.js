@@ -472,7 +472,7 @@ function drawChart(){
   document.querySelectorAll('#cr button').forEach(b=>b.classList.toggle('on',+b.dataset.r===S.cr));
   $('tf').style.display=S.asset==='cmp'?'none':'';$('cr').style.display=S.asset==='cmp'?'':'none';
   $('mknote').textContent='';
-  if(!S.gold.length||!S.fx.length)return;
+  if(!S.gold.length)return;
   ensureChart();if(!chart)return;
   cur=seriesData();
   const m=$('cmsg');
@@ -637,13 +637,21 @@ applyTheme();drawAl();
   /* on the fallback: retry the Spot series on the five-minute tick and when the tab comes back */
   setInterval(()=>{healTick()},300000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){healNext=0;healTick()}});
-  const [g,f]=await Promise.allSettled([loadGoldDaily(),loadFxDaily()]);
-  if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;
+  /* The FX leg is started but never awaited before the first draw: the chart draws from our own
+     spot file as soon as it lands, and the dollar history tops up the tabs that need it afterwards. */
+  const fxJob=loadFxDaily().catch(()=>null);
+  const g=await Promise.allSettled([loadGoldDaily()]);
+  if(g[0].status==='fulfilled')S.gold=g[0].value;
   /* the PAXG hourly feed is only fetched when the fallback series is the one being drawn */
   if(S.goldSrc==='paxg'){const h=await loadGoldHourly();if(h.length)S.goldH=h}
-  if(!S.gold.length||!S.fx.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
+  if(!S.gold.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
   recomputeStories();
-  const mn=GRAM[0].time;$('widate').min=mn;$('widate').max=dstr(Date.now());
   window.__ready=true;
   drawHero();if(window.__test)window.__test();drawChart();render();
+  const fv=await fxJob;
+  if(fv&&fv.length){
+    S.fx=fv;recomputeStories();
+    if(GRAM.length){$('widate').min=GRAM[0].time;$('widate').max=dstr(Date.now())}
+    drawChart();render();
+  }
 })();
