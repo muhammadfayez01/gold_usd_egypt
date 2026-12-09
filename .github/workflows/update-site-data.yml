@@ -42,8 +42,8 @@ jobs:
             '{generatedAt:$generatedAt, usdEgp:$usdEgp, usdEgpUpdatedAt:$usdEgpUpdatedAt, xauUsd:$xauUsd, xauUpdatedAt:$xauUpdatedAt}' > latest.json.new \
             && mv latest.json.new latest.json
 
-      - name: Refresh dashboard screenshots (every 5 days, or when run by hand)
-        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 5 */5 * *'
+      - name: Refresh dashboard screenshots (every day, or when run by hand)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 5 * * *'
         run: |
           set +e
           shot() { # width height name
