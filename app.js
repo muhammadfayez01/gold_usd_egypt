@@ -135,7 +135,10 @@ async function loadGoldDaily(){
 }
 async function loadFxDaily(){
   let out=null;
-  try{const from=dstr(Date.now()-3*365*864e5);
+  /* The dollar history reaches back as far as the gold spot series, so the past calculator has
+     both legs on every date it offers. Frankfurter answers from 2016; this window is ours. */
+  const FX_FROM='2021-12-01';
+  try{const from=FX_FROM;
     const d=await jRetry('https://api.frankfurter.dev/v2/rates?base=USD&quotes=EGP&from='+from,20000);
     out=d.map(r=>({time:r.date,value:+r.rate}))}catch(e){}
   if(out&&out.length){saveHist('fx',out);return out}
@@ -497,7 +500,15 @@ function wiRun(){
   const grams=amt/gb.close,gv=grams*nowG,gp=pct(amt,gv);
   const dol=amt/f0,dv=dol*nowF,dp=pct(amt,dv);
   const win=gv>=dv?'g':'d';
-  box.innerHTML=`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من سبوت الذهب)</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
+  /* the entry price is spot only from the spot source's first-party date: before that the daily
+     series is the COMEX portion, so the result says which one it used where the result is shown,
+     not in a footnote below it */
+  const fp=SPOT_META.firstParty;
+  const fut=fp&&gb.time<fp;
+  const basis=fut
+    ?`<div class="basis warn"><b>سعر الشراء ده من عقود COMEX مش سبوت</b> (${AR(gb.time)}؛ السبوت الحقيقي عندنا بيبدأ ${AR(fp)}). المقارنة بسعر النهاردة — وهو سبوت — بتبقى بين مصدرين مختلفين.</div>`
+    :`<div class="basis">سعر الشراء ده من <b>سبوت الذهب</b> الحقيقي يوم ${AR(gb.time)}.</div>`;
+  box.innerHTML=basis+`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من ${fut?'COMEX':'سبوت الذهب'})</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
   <div class="${win==='d'?'win':''}"><h3>دولار</h3><div class="v">${fmt(dv,0)} جنيه</div><div class="small">اشتريت ${fmt(dol,0)}$ بسعر ${fmt(f0,2)} | <b class="${dp>=0?'up':'down'}">${sgn(dp)}</b></div></div>
   <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
 }
