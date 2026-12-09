@@ -157,6 +157,7 @@ footer{margin-top:30px;text-align:center}
 [data-theme=light] .nm{filter:drop-shadow(0 0 6px rgba(7,151,140,.35))}
 [data-theme=light] .ring text,[data-theme=light] .tag{text-shadow:none}
 .pt{font-size:.62rem;font-weight:700;opacity:.75;border:1px solid currentColor;border-radius:6px;padding:0 4px;margin-right:3px;vertical-align:middle}
+    #ptgold:empty{display:none}
 </style>
 </head>
 <body>
@@ -209,7 +210,7 @@ footer{margin-top:30px;text-align:center}
 
   <div class="card panel">
     <div class="chead">
-      <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt" id="ptgold">Spot</small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
+      <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt" id="ptgold"></small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
       <div class="seg" id="tf"><button data-t="d" class="on">يوم</button><button data-t="w">أسبوع</button><button data-t="m">شهر</button></div><div class="seg" id="cr" style="display:none"><button data-r="90">3 شهور</button><button data-r="180">6 شهور</button><button data-r="365" class="on">سنة</button><button data-r="0">الكل</button></div>
     </div>
     <div class="ohlc" id="ohlc">&nbsp;</div>

@@ -281,7 +281,7 @@ function render(){
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
   $('basline').textContent=srcLine();
   $('basline').className='honest'+((S.goldSrc==='paxg'||S.goldCache)?' warn':'');
-  const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'Spot';
+  const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'';
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
@@ -315,8 +315,8 @@ function srcLine(){
   const stale=S.gold.length?AR(S.gold[S.gold.length-1].time):'';
   if(S.goldSrc==='paxg')return 'الرسم والنسب على شموع PAXG (توكن ذهب) لأن Spot الذهب مش متاح دلوقتي — الرقم الكبير Spot، فممكن يختلف عن الشارت.'+(S.goldCache?' نسخة محفوظة من '+stale+'.':'');
   if(S.goldCache)return 'الشموع من نسخة Spot محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
-  const md=mirrorDate(),lb=lastBarTime();
-  let t='السعر الكبير فوري من Gold API. الشموع من Spot الذهب الحقيقي';
+  const md=mirrorDate(),lb=lastBarTime(),fp=SPOT_META.firstParty;
+  let t='السعر الكبير فوري من Gold API. الشموع من '+(fp?'مصدرين: futures قبل '+AR(fp)+'، وSpot بعده':'Spot الذهب الحقيقي');
   t+=md?' (نسخة عندنا آخر تحديث لها '+AR(md)+')':' (xaus.com)';
   t+=lb&&lb===dstr(Date.now())?'، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.':'، وآخر شمعة في الرسم يوم '+AR(lb)+'، والسعر الكبير فوري.';
   return t;
@@ -336,7 +336,7 @@ function goldSrcNote(c){
   let t='الرسم: <b>Spot الذهب</b> من xaus.com. ';
   if(!fp||!fut)t+='كل الشموع الظاهرة ('+live+' '+unit+') Spot حقيقي.';
   else if(!live)t+='كل الشموع الظاهرة ('+fut+' '+unit+') قبل '+AR(fp)+'، وهي عقود COMEX مش Spot.';
-  else t+='آخر '+live+' '+unit+' Spot حقيقي، والـ'+fut+' '+unit+' اللي قبلهم (قبل '+AR(fp)+') عقود COMEX مش Spot.';
+  else t+='الشموع قبل '+AR(fp)+' محسوبة من عقود COMEX، وبعدها Spot حقيقي.';
   t+=' الافتتاح = إغلاق اليوم السابق. ';
   t+=lastBarTime()===dstr(Date.now())?'وآخر شمعة = السعر الفوري اللي فوق.':'وآخر شمعة في الرسم يوم '+AR(lastBarTime())+'، والسعر الكبير فوري.';
   const md=mirrorDate();
