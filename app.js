@@ -539,6 +539,29 @@ $('aladd').onclick=()=>{
 $('alist').onclick=e=>{const i=e.target.dataset.i;if(i!=null){ALERTS.splice(+i,1);saveAl();drawAl()}};
 $('alas').onchange=()=>{const v=curVal($('alas').value);if(v!=null)$('allv').placeholder=fmt(v,AN[$('alas').value][2])};
 
+/* ---------- self-heal ---------- */
+/* The fallback order stays exactly as it is: live Spot, cached Spot, live PAXG, cached PAXG. What
+   was missing is a way back. A visitor whose one Spot request failed lands on PAXG and stays there
+   for the whole session, and the PAXG series only reaches March 2024, so the past calculator's date
+   floor quietly moves with it. While the page is drawing the fallback, retry the Spot series; when
+   it answers, rebuild everything the series drives, including that floor. */
+let healing=false;
+async function healSpot(){
+  if(S.goldSrc!=='paxg'||healing)return false;
+  healing=true;
+  try{
+    const out=await loadSpotDaily();
+    saveHist('spot',out);
+    S.goldSrc='spot';S.goldCache=false;S.histSrc='live';S.gold=out;S.goldH=[];
+    recomputeStories();
+    $('widate').min=GRAM[0].time;$('widate').max=dstr(Date.now());
+    if($('widate').value)wiRun();
+    render();drawHero();drawChart();
+    return true;
+  }catch(e){return false}
+  finally{healing=false}
+}
+
 /* ---------- wiring ---------- */
 function applyTheme(){document.documentElement.dataset.theme=S.theme;$('th').textContent=S.theme==='light'?'☾':'☀';
   document.querySelector('meta[name=theme-color]').content=S.theme==='light'?'#eaf4f4':'#050a0f';
@@ -561,6 +584,9 @@ applyTheme();drawAl();
 (async()=>{
   render();
   refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
+  /* on the fallback: retry the Spot series on the five-minute tick and when the tab comes back */
+  setInterval(()=>{healSpot()},300000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')healSpot()});
   const [g,f]=await Promise.allSettled([loadGoldDaily(),loadFxDaily()]);
   if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;
   /* the PAXG hourly feed is only fetched when the fallback series is the one being drawn */
