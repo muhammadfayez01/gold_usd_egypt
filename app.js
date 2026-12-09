@@ -627,7 +627,7 @@ function applyTheme(){document.documentElement.dataset.theme=S.theme;$('th').tex
   try{localStorage.setItem('theme',S.theme)}catch(e){}
   if(chart){chart.applyOptions(cTheme());drawChart()}}
 $('th').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme()};
-$('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render()}};
+$('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render();wiRun()}};
 $('pm').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){S.pm=m;render()}};
 $('g').oninput=$('d').oninput=render;
 $('rf').onclick=()=>refresh();
