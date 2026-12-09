@@ -1,7 +1,7 @@
 // Bump VERSION on every release. A changed sw.js makes the browser install the new worker.
 const VERSION = '2026-12-09.8';
 const CACHE = 'gold-usd-' + VERSION;
-const SHELL = ['./', './index.html', './lwc.js', './app.js', './sw-reg.js', './manifest.json', './apple-touch-icon.png', './icon-v2-192.png', './icon-v2-512.png', './icon-192.png', './icon-512.png'];
+const SHELL = ['./', './index.html', './lwc.js', './app.js', './sw-reg.js', './spot-daily.json', './manifest.json', './apple-touch-icon.png', './icon-v2-192.png', './icon-v2-512.png', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(

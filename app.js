@@ -92,9 +92,18 @@ async function jRetry(u,t){try{return await j(u,t)}catch(e){return await j(u,t)}
    open, so a day's open is the previous day's close: one rule for the whole series, which also
    makes "the day's change" and "the chart's last candle" the same measurement. */
 const SPOT_URL='https://xaus.com/api/v1/history';
-let SPOT_META={firstParty:null,at:null,source:'xaus.com'};
+let SPOT_META={firstParty:null,at:null,source:'xaus.com',mirroredAt:null};
+/* the series we draw comes from a file we hold and refresh ourselves; the visitor's device no longer
+   has to win a request to a third party to see real Spot, and a rate-limited IP cannot take the
+   series away. xaus stays only as a live top-up when the file is missing. */
+const SPOT_MIRROR='spot-daily.json';
 async function loadSpotDaily(){
-  const d=await jRetry(SPOT_URL,20000);
+  let d=null,mirror=null;
+  try{
+    const m=await j(SPOT_MIRROR,8000);
+    if(m&&Array.isArray(m.points)&&m.points.length>=60){d=m;mirror=m.mirrored_at?String(m.mirrored_at):null}
+  }catch(e){}
+  if(!d)d=await jRetry(SPOT_URL,20000);
   const pts=d&&Array.isArray(d.points)?d.points:null;
   if(!pts||pts.length<60)throw new Error('bad spot payload');
   const out=[];let prev=null,lastDate=null;
@@ -108,7 +117,7 @@ async function loadSpotDaily(){
     prev=c;lastDate=time;
   }
   if(out.length<60)throw new Error('short spot series');
-  SPOT_META={firstParty:d.first_party_from?String(d.first_party_from).slice(0,10):null,at:d.updated_at?new Date(d.updated_at):null,source:'xaus.com'};
+  SPOT_META={firstParty:d.first_party_from?String(d.first_party_from).slice(0,10):null,at:d.updated_at?new Date(d.updated_at):null,source:mirror?'mirror':'xaus.com',mirroredAt:mirror&&!isNaN(Date.parse(mirror))?new Date(mirror):null};
   return out;
 }
 /* PAXG is a gold-backed token, not the metal: it is kept only as a fallback, and the page says so
@@ -301,8 +310,14 @@ function srcLine(){
   const stale=S.gold.length?AR(S.gold[S.gold.length-1].time):'';
   if(S.goldSrc==='paxg')return 'الرسم والنسب على شموع PAXG (توكن ذهب) لأن Spot الذهب مش متاح دلوقتي — الرقم الكبير Spot، فممكن يختلف عن الشارت.'+(S.goldCache?' نسخة محفوظة من '+stale+'.':'');
   if(S.goldCache)return 'الشموع من نسخة Spot محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
-  return 'السعر الكبير فوري من Gold API. الشموع والنسب من Spot الذهب الحقيقي (xaus.com)، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.';
+  const md=mirrorDate(),lb=lastBarTime();
+  let t='السعر الكبير فوري من Gold API. الشموع من Spot الذهب الحقيقي';
+  t+=md?' (نسخة عندنا آخر تحديث لها '+AR(md)+')':' (xaus.com)';
+  t+=lb&&lb===dstr(Date.now())?'، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.':'، وآخر شمعة في الرسم يوم '+AR(lb)+'، والسعر الكبير فوري.';
+  return t;
 }
+const lastBarTime=()=>{const a=GOLD();return a.length?a[a.length-1].time:null};
+const mirrorDate=()=>SPOT_META.mirroredAt?dstr(SPOT_META.mirroredAt.getTime()):null;
 /* which of the visible candles are real spot and which are the futures portion of the history */
 function goldSrcNote(c){
   if(S.goldSrc==='paxg')return 'الرسم: شموع <b>PAXG</b> (توكن) — مش Spot. المصدر الأساسي مش متاح، ودي نسخة بديلة.';
@@ -317,7 +332,10 @@ function goldSrcNote(c){
   if(!fp||!fut)t+='كل الشموع الظاهرة ('+live+' '+unit+') Spot حقيقي.';
   else if(!live)t+='كل الشموع الظاهرة ('+fut+' '+unit+') قبل '+AR(fp)+'، وهي عقود COMEX مش Spot.';
   else t+='آخر '+live+' '+unit+' Spot حقيقي، والـ'+fut+' '+unit+' اللي قبلهم (قبل '+AR(fp)+') عقود COMEX مش Spot.';
-  t+=' الافتتاح = إغلاق اليوم السابق، وآخر شمعة = السعر الفوري اللي فوق.';
+  t+=' الافتتاح = إغلاق اليوم السابق. ';
+  t+=lastBarTime()===dstr(Date.now())?'وآخر شمعة = السعر الفوري اللي فوق.':'وآخر شمعة في الرسم يوم '+AR(lastBarTime())+'، والسعر الكبير فوري.';
+  const md=mirrorDate();
+  if(md)t+=' الشموع من نسخة عندنا آخر تحديث لها '+AR(md)+'.';
   if(S.goldCache)t+=' <b>نسخة محفوظة على جهازك.</b>';
   return t;
 }
