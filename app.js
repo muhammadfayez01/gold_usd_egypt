@@ -323,10 +323,9 @@ function goldSrcNote(c){
 }
 /* the dollar tab draws USD/EGP, so its note has to describe that series and not the gold candles */
 function usdSrcNote(){
-  const unit=S.tf==='w'?'أسبوع':S.tf==='m'?'شهر':'يوم';
   const last=S.fx&&S.fx.length?S.fx[S.fx.length-1]:null;
   let t='الرسم: <b>سعر الدولار</b> USD/EGP من Frankfurter — سعر واحد في اليوم، مش شموع ساعة. ';
-  t+=S.tf==='d'?'الخط نقطة لكل يوم مسجّل عند المصدر.':'الشموع متجمّعة من القيم اليومية، فكل شمعة '+unit+' افتتاحها = إغلاقها = أعلاها = أقلها.';
+  t+=S.tf==='d'?'الخط نقطة لكل يوم مسجّل عند المصدر.':'الشموع متجمّعة من القيم اليومية: افتتاح الشمعة أول يوم فيها، وإغلاقها آخر يوم، وأعلاها وأقلها أعلى وأقل قيمة يومية جوّاها.';
   if(last)t+=' آخر نقطة في الرسم هي آخر سعر يومي عند المصدر ('+AR(last.time)+')، والسعر الفوري اللي فوق من open.er-api.com فممكن يختلف عنها.';
   return t;
 }
