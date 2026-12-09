@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.gold-api.com https://open.er-api.com https://api.frankfurter.dev https://data-api.binance.vision https://api.exchange.coinbase.com https://getdaleelak.com https://xaus.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.gold-api.com https://open.er-api.com https://api.frankfurter.dev https://getdaleelak.com https://xaus.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#050a0f">
 <meta name="mobile-web-app-capable" content="yes">
@@ -14,8 +14,8 @@
 <link rel="icon" type="image/png" sizes="512x512" href="icon-v2-512.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <meta name="author" content="Mohamed Fayez">
-<meta name="description" content="أسعار الذهب والدولار في مصر لحظياً مع شموع يومية وأسبوعية وشهرية. محمد فايز: أرقام بتحكي.">
-<title>أرقام بتحكي | الذهب والدولار في مصر</title>
+<meta name="description" content="أسعار الذهب والدولار في مصر لحظياً مع شموع يومية وأسبوعية وشهرية. MF Index: الأرقام بتحكي.">
+<title>الأرقام بتحكي | الذهب والدولار في مصر</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
@@ -48,7 +48,10 @@ button{cursor:pointer;transition:.2s}button:hover{border-color:var(--teal);box-s
 button:focus-visible,input:focus-visible{border-color:var(--teal);box-shadow:0 0 0 2px rgba(25,211,197,.35)}
 .hero{text-align:center;padding:10px 0 6px;position:relative}
 .heroSvg{width:100%;max-width:860px;height:auto;display:block;margin:0 auto;direction:ltr;overflow:visible}
-.nm{font-family:Cairo,sans-serif;font-weight:900;font-size:118px;fill:transparent;stroke:var(--teal);stroke-width:1.6;stroke-dasharray:1400;stroke-dashoffset:1400;animation:draw 2.6s .3s ease forwards,fillin 1.1s 2.5s ease forwards;filter:drop-shadow(0 0 14px rgba(25,211,197,.7))}
+@media (min-width:601px){.heroSvg{margin-bottom:-42px}}
+.nm{font-family:Cairo,system-ui,sans-serif;font-weight:800;font-size:112px;letter-spacing:.01em;fill:transparent;stroke:var(--teal);stroke-width:1.2;stroke-dasharray:9000;stroke-dashoffset:9000;animation:draw 2.6s .3s ease forwards,fillin 1.1s 2.5s ease forwards;filter:drop-shadow(0 0 5px rgba(25,211,197,.22))}
+.nm .wmL{font-weight:900;letter-spacing:0}
+.nm .wmR{font-weight:400;letter-spacing:.05em}
 @keyframes draw{to{stroke-dashoffset:0}}
 @keyframes fillin{to{fill:url(#ng);stroke-opacity:0}}
 .curve{fill:none;stroke:url(#cg);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:3000;stroke-dashoffset:3000;animation:draw 3.2s .1s ease-out forwards;filter:drop-shadow(0 0 8px rgba(25,211,197,.8))}
@@ -101,12 +104,12 @@ footer{margin-top:30px;text-align:center}
 .ring2{transform-origin:100px 100px;animation:spin 40s linear infinite reverse}
 @keyframes spin{to{transform:rotate(360deg)}}
 .mf{font-family:Cairo,sans-serif;font-weight:900;font-size:46px;fill:url(#sg);filter:drop-shadow(0 0 8px rgba(25,211,197,.7))}
-.credit{margin-top:4px;font-size:.8rem;color:var(--mu)}
-.credit b{display:block;font-size:1.3rem;font-weight:900;background:linear-gradient(90deg,var(--teal),#bffcf6,var(--gold),var(--teal));background-size:220% auto;-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;animation:shine 6s linear infinite}
+.credit{margin-top:16px;font-size:.7rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mu)}
+.credit b{font-size:inherit;font-weight:800;letter-spacing:.06em;text-transform:none;color:var(--tx);background:none;-webkit-text-fill-color:currentColor}
 @keyframes shine{to{background-position:-220% center}}
 .legal{font-size:.74rem;color:var(--mu);margin:16px auto 0;max-width:720px;line-height:1.7}
 @media (max-width:600px){
- .nm{font-size:104px}#chart{height:300px}.card{padding:14px}
+ #chart{height:300px}.card{padding:14px}
  .seg{width:100%}.seg button{padding:6px 4px;font-size:.8rem;flex:1;white-space:nowrap}.grid{grid-template-columns:1fr 1fr;gap:10px}.val{font-size:1.35rem}.card h2{font-size:.78rem}.card{padding:12px}.small{font-size:.7rem}.sub{font-size:.85rem}.tag{font-size:1.1rem}
 }
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important;animation-iteration-count:1!important}}
@@ -162,7 +165,7 @@ footer{margin-top:30px;text-align:center}
 </head>
 <body>
 <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
-<div class="ticker"><div class="track" id="tk">MOHAMED FAYEZ<i>✦</i>NUMBERS TELL STORIES<i>✦</i>Loading prices...</div></div>
+<div class="ticker"><div class="track" id="tk">MF INDEX<i>✦</i>NUMBERS TELL STORIES<i>✦</i>Loading prices...</div></div>
 <div class="wrap">
   <div class="top">
     <div class="status"><span class="dot" id="dot"></span><span id="st">جاري التحميل...</span></div>
@@ -170,7 +173,7 @@ footer{margin-top:30px;text-align:center}
   </div>
 
   <section class="hero">
-    <svg class="heroSvg" viewBox="0 0 800 250" aria-label="محمد فايز" role="img">
+    <svg class="heroSvg" viewBox="0 0 800 250" aria-label="MF Index" role="img">
       <defs>
         <linearGradient id="ng" x1="0" x2="1"><stop offset="0" style="stop-color:var(--n1)"/><stop offset=".55" style="stop-color:var(--n2)"/><stop offset="1" style="stop-color:var(--n3)"/></linearGradient>
         <linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#0aa89c"/><stop offset="1" stop-color="#f0c24b"/></linearGradient>
@@ -179,11 +182,11 @@ footer{margin-top:30px;text-align:center}
       
       <path class="curve" id="hline" d=""/>
       <circle class="endDot" id="hdot" r="5" cx="-20" cy="-20"/>
-      <text class="nm" x="400" y="150" text-anchor="middle" direction="rtl">محمد فايز</text>
+      <text class="nm" x="400" y="148" text-anchor="middle" direction="ltr"><tspan class="wmL">MF</tspan><tspan class="wmR" dx="14">Index</tspan></text>
     </svg>
-    <div><span class="tag">أرقام بتحكي</span></div>
+    <div><span class="tag">الأرقام بتحكي</span></div>
     <h1>أسعار الذهب والدولار في مصر</h1>
-    <p class="sub">المنحنى فوق الاسم هو Spot الذهب الحقيقي لآخر 90 يوم</p>
+    <p class="sub">المنحنى فوق الشعار هو Spot الذهب الحقيقي لآخر 90 يوم</p>
   </section>
 
   <section class="card stage" aria-live="polite">
@@ -276,8 +279,8 @@ footer{margin-top:30px;text-align:center}
 <circle cx="142" cy="124" r="7" fill="#f0c24b" opacity=".35"/><circle cx="142" cy="124" r="3.6" fill="#f0c24b"/>
 <text class="mf" x="98" y="112" text-anchor="middle" style="font-size:42px">MF</text>
     </svg>
-    <div class="credit">تصميم وتطوير<b>محمد فايز</b></div>
-    <p class="legal">الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مصادر البيانات: أونصة الذهب اللحظية gold-api.com، والدولار اللحظي open.er-api.com، والدولار اليومي Frankfurter. شموع الذهب = Spot الذهب الحقيقي XAU/USD من xaus.com (يومية، الافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX). لو المصدر مش متاح بنرجع لشموع PAXG من Binance مع تنبيه ظاهر على الصفحة. جرام 21 العالمي = محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24)، وشموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي. سعر السوق المحلي من دليلك (getdaleelak.com) سعر تجار للجرام بدون مصنعية ولا دمغة. مش نصيحة استثمارية.</p>
+    <div class="credit" dir="ltr">Created by <b>Mohamed Fayez</b></div>
+    <p class="legal">الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مصادر البيانات: أونصة الذهب اللحظية gold-api.com، والدولار اللحظي <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>، والدولار اليومي Frankfurter من بيانات البنك المركزي المصري (CBE). شموع الذهب = Spot الذهب الحقيقي XAU/USD من xaus.com (يومية، الافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX). لو المصدر مش متاح، الصفحة بتقول إن الرسم مش متاح وبتذكر وقت آخر قراءة عندنا، ومش بترسم نسخة قديمة كأنها حديثة. جرام 21 العالمي = محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24)، وشموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي، وده حسابنا إحنا مش سعر رسمي من البنك. سعر السوق المحلي من دليلك (getdaleelak.com) سعر تجار للجرام بدون مصنعية ولا دمغة. مش نصيحة استثمارية.</p>
   </footer>
 </div>
 

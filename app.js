@@ -4,11 +4,13 @@ const OZ_G=31.1035, KARATS=[24,22,21,18];
 const KNOTE='عيار 18 و22 و24 محسوبين من عيار 21 بنسبة النقاء، سعر سوق مش أرخص محل.';
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>n==null||isNaN(n)?'--':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],goldH:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
+const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
 try{S.theme=localStorage.getItem('theme')||'dark'}catch(e){}
 document.documentElement.dataset.theme=S.theme;
 async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
 const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+/* a moment, to the minute, in Cairo time: used wherever the page says when a reading was taken */
+const ARDT=(ms)=>new Date(ms).toLocaleString('ar-EG',{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
 const pct=(a,b)=>(b-a)/a*100;
 const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
 
@@ -85,14 +87,24 @@ const dstr=ms=>new Date(ms).toISOString().slice(0,10);
 /* Last good history, kept on the device. This replaces the old data/market.json fallback,
    which never existed on the site and answered 404. */
 const HIST_KEY={spot:'hist:spot',gold:'hist:gold',fx:'hist:fx'};
-function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify(v.map(x=>k==='fx'?[x.time,x.value]:[x.time,x.open,x.high,x.low,x.close])))}catch(e){}}
-function readHist(k){try{const a=JSON.parse(localStorage.getItem(HIST_KEY[k])||'null');
+/* How old a copy may be before it stops being evidence and becomes a claim. The copy on the device is
+   the last resort, so it gets hours, not days: past that the page says the chart is unavailable rather
+   than drawing a line that looks current. Our own mirrored file is a daily series refreshed by hand, so
+   it is allowed a day; beyond that it is the same problem and gets the same answer. */
+const CACHE_MAX_MS=3*3600e3;
+const MIRROR_MAX_MS=24*3600e3;
+function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify({at:Date.now(),v:v.map(x=>k==='fx'?[x.time,x.value]:[x.time,x.open,x.high,x.low,x.close])}))}catch(e){}}
+function readHist(k){try{const raw=JSON.parse(localStorage.getItem(HIST_KEY[k])||'null');
+  const a=Array.isArray(raw)?raw:(raw&&Array.isArray(raw.v)?raw.v:null);
   if(!Array.isArray(a)||a.length<10)return null;
-  return k==='fx'?a.map(r=>({time:r[0],value:r[1]})):a.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]}))}catch(e){return null}}
+  const out=k==='fx'?a.map(r=>({time:r[0],value:r[1]})):a.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]}));
+  /* a copy saved before we started recording when: its age is unknown, and unknown is not fresh */
+  out.at=Array.isArray(raw)?null:(raw&&raw.at)||null;
+  return out}catch(e){return null}}
 /* a second attempt after a pause, not back to back: two immediate requests to the same host on a
    rate-limited IP both fail in the same window and double the pressure */
 async function jRetry(u,t){try{return await j(u,t)}catch(e){await new Promise(r=>setTimeout(r,2500));return await j(u,t)}}
-/* ---------- gold history: real spot first, PAXG only as a stated fallback ---------- */
+/* ---------- gold history: our own spot file, then live spot, and nothing else ---------- */
 /* xaus.com serves 1,259 daily points (close/high/low) and allows cross-origin reads. It has no
    open, so a day's open is the previous day's close: one rule for the whole series, which also
    makes "the day's change" and "the chart's last candle" the same measurement. */
@@ -102,16 +114,26 @@ let SPOT_META={firstParty:null,at:null,source:'xaus.com',mirroredAt:null};
    has to win a request to a third party to see real Spot, and a rate-limited IP cannot take the
    series away. xaus stays only as a live top-up when the file is missing. */
 const SPOT_MIRROR='spot-daily.json';
+/* what happened to each source on this load, so the page can say why it has no chart instead of
+   going quiet or inventing something */
+let SPOT_WHY={mirrorAt:null,mirrorRefused:null,liveFailed:false};
 async function loadSpotDaily(){
   let d=null,mirror=null;
+  SPOT_WHY={mirrorAt:null,mirrorRefused:null,liveFailed:false};
   try{
     const m=await j(SPOT_MIRROR,8000);
     /* a file without the source's own boundary cannot be trusted to describe itself: without it every
        candle would be called Spot, which is a claim the source never made. Take the live answer instead. */
     const declared=m&&typeof m.first_party_from==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.first_party_from);
-    if(m&&Array.isArray(m.points)&&m.points.length>=60&&declared){d=m;mirror=m.mirrored_at?String(m.mirrored_at):null}
+    const at=m&&(m.mirrored_at||m.updated_at)?Date.parse(m.mirrored_at||m.updated_at):NaN;
+    SPOT_WHY.mirrorAt=isNaN(at)?null:at;
+    if(m&&Array.isArray(m.points)&&m.points.length>=60&&declared&&!isNaN(at)&&Date.now()-at<=MIRROR_MAX_MS){
+      d=m;mirror=m.mirrored_at?String(m.mirrored_at):null;
+    }else if(m&&Array.isArray(m.points)&&m.points.length>=60&&declared&&!isNaN(at)){
+      SPOT_WHY.mirrorRefused='old';
+    }
   }catch(e){}
-  if(!d)d=await jRetry(SPOT_URL,20000);
+  if(!d){try{d=await jRetry(SPOT_URL,20000)}catch(e){SPOT_WHY.liveFailed=true;throw e}}
   const pts=d&&Array.isArray(d.points)?d.points:null;
   if(!pts||pts.length<60)throw new Error('bad spot payload');
   const out=[];let prev=null,lastDate=null;
@@ -128,26 +150,23 @@ async function loadSpotDaily(){
   SPOT_META={firstParty:d.first_party_from?String(d.first_party_from).slice(0,10):null,at:d.updated_at?new Date(d.updated_at):null,source:mirror?'mirror':'xaus.com',mirroredAt:mirror&&!isNaN(Date.parse(mirror))?new Date(mirror):null};
   return out;
 }
-/* PAXG is a gold-backed token, not the metal: it is kept only as a fallback, and the page says so
-   whenever it is the series being drawn. */
-async function loadPaxgDaily(){
-  let out=null;
-  try{const d=await jRetry('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1d&limit=1000',20000);
-    out=d.map(k=>({time:dstr(k[0]),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}
-  catch(e1){try{const d=await jRetry('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=86400',20000);
-    out=d.map(k=>({time:dstr(k[0]*1000),low:+k[1],high:+k[2],open:+k[3],close:+k[4]})).sort((a,b)=>a.time<b.time?-1:1)}catch(e2){}}
-  return out&&out.length?out:null;
-}
-/* order of preference: live spot, the spot series kept on this device, live PAXG, cached PAXG.
-   The page names whichever one it is drawing, so a fallback can never pass for the primary. */
+/* Two sources of gold candles and no third: our own spot file on this origin, and the live spot
+   series from xaus.com. There is no substitute series any more, because the only one we had was a
+   gold-backed token whose licence does not allow us to show it. So the order is: live spot, the spot
+   series kept on this device, and then nothing. The page names the copy it is drawing, and when it
+   has neither it says so instead of drawing a different metal. */
+let GOLD_WHY={cachedAt:null,cachedRefused:false};
 async function loadGoldDaily(){
+  GOLD_WHY={cachedAt:null,cachedRefused:false};
   try{const out=await loadSpotDaily();saveHist('spot',out);S.goldSrc='spot';S.goldCache=false;S.histSrc='live';return out}catch(e){}
   const cachedSpot=readHist('spot');
-  if(cachedSpot){S.goldSrc='spot';S.goldCache=true;S.histSrc='cache';return cachedSpot}
-  const paxg=await loadPaxgDaily();
-  if(paxg){saveHist('gold',paxg);S.goldSrc='paxg';S.goldCache=false;S.histSrc='live';return paxg}
-  const cached=readHist('gold');
-  if(cached){S.goldSrc='paxg';S.goldCache=true;S.histSrc='cache';return cached}
+  if(cachedSpot){
+    GOLD_WHY.cachedAt=cachedSpot.at;
+    if(cachedSpot.at&&Date.now()-cachedSpot.at<=CACHE_MAX_MS){
+      S.goldSrc='spot';S.goldCache=true;S.histSrc='cache';return cachedSpot;
+    }
+    GOLD_WHY.cachedRefused=true;
+  }
   throw new Error('no gold history')
 }
 async function loadFxDaily(){
@@ -163,11 +182,16 @@ async function loadFxDaily(){
   if(cached){S.histSrc='cache';return cached}
   throw new Error('no fx history')
 }
-/* 1h PAXG candles: only needed to carry a PAXG fallback series to its latest price. Never used
-   for a percentage while the spot series is loaded. */
-async function loadGoldHourly(){
-  try{const d=await j('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1h&limit=30',12000);
-    return d.map(k=>({time:+k[0],close:+k[4]}))}catch(e){return []}
+/* Said when there is no chart to draw. It names what failed, gives the exact time of the newest
+   reading we hold, and says why that reading is not being drawn. It never leaves the box blank and
+   never lets an old series pass for a current one. */
+function noChartMsg(){
+  const at=GOLD_WHY.cachedAt||SPOT_WHY.mirrorAt;
+  const when=at?ARDT(at):'';
+  const live=SPOT_WHY.liveFailed?'مصدر الشموع (xaus.com) مش بيرد دلوقتي':'مفيش نسخة شموع متاحة دلوقتي';
+  if(GOLD_WHY.cachedRefused)return live+'، وآخر نسخة محفوظة على جهازك من '+when+' — أقدم من '+(CACHE_MAX_MS/3600e3).toLocaleString('ar-EG')+' ساعات، فمش بنرسمها كأنها حديثة. الرسم مش متاح لحد ما المصدر يرجع.';
+  if(SPOT_WHY.mirrorRefused==='old')return live+'، وآخر نسخة عندنا من '+when+' — أقدم من '+(MIRROR_MAX_MS/3600e3).toLocaleString('ar-EG')+' ساعة، فمش بنرسمها. الرسم مش متاح لحد ما المصدر يرجع.';
+  return live+'، ومفيش نسخة محفوظة نقدر نعتمد عليها. الرسم مش متاح لحد ما المصدر يرجع.';
 }
 /* the site's "now" for a valuation: live spot x live USD, never a candle close */
 const nowGram=()=>g21();
@@ -222,7 +246,7 @@ function stories(){
        candle while the headline is still a placeholder would be two numbers disagreeing about
        what "now" is, which is the one thing the page must never show */
     if(S.oz)out.chips=[['اليوم',day],['7 أيام',p7],['30 يوم',out.g30]].filter(c=>c[1]!=null&&isFinite(c[1]));
-    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على ${S.goldSrc==='paxg'?'شموع PAXG':'Spot الذهب'}).`;
+    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على Spot الذهب).`;
     if(S.oz){
       const fh=pct(hi.high,S.oz);
       out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
@@ -278,13 +302,12 @@ function render(){
   $('gres').textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
   $('dres').textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
   $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
-  const tk=`MOHAMED FAYEZ<i>✦</i>XAU/USD $${fmt(S.oz)}<i>✦</i>USD/EGP ${fmt(S.usd)}<i>✦</i>21K GRAM EGP ${fmt(gramPrice(21),0)}<i>✦</i>NUMBERS TELL STORIES<i>✦</i>`;
+  const tk=`MF INDEX<i>✦</i>XAU/USD $${fmt(S.oz)}<i>✦</i>USD/EGP ${fmt(S.usd)}<i>✦</i>21K GRAM EGP ${fmt(gramPrice(21),0)}<i>✦</i>NUMBERS TELL STORIES<i>✦</i>`;
   $('tk').innerHTML=tk+tk;
   if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
   $('basline').textContent=srcLine();
-  $('basline').className='honest'+((S.goldSrc==='paxg'||S.goldCache)?' warn':'');
-  const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'';
+  $('basline').className='honest'+(S.goldCache?' warn':'');
   const kn=$('knote');if(kn)kn.textContent=KNOTE;
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
@@ -316,12 +339,13 @@ async function refresh(which){
 /* ---------- chart ---------- */
 /* what the page is drawing, said plainly, including every case where it is not the primary */
 function srcLine(){
-  const stale=S.gold.length?AR(S.gold[S.gold.length-1].time):'';
-  if(S.goldSrc==='paxg')return 'الرسم والنسب على شموع PAXG (توكن ذهب) لأن Spot الذهب مش متاح دلوقتي — الرقم الكبير Spot، فممكن يختلف عن الشارت.'+(S.goldCache?' نسخة محفوظة من '+stale+'.':'');
+  /* no series, no line: the message in the chart box is what the visitor reads then */
+  if(!S.gold.length)return '';
+  const stale=AR(S.gold[S.gold.length-1].time);
   if(S.goldCache)return 'الشموع من نسخة Spot محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
   const md=mirrorDate(),lb=lastBarTime(),fp=SPOT_META.firstParty;
   let t='السعر الكبير فوري من Gold API. الشموع من '+(fp?'مصدرين: futures قبل '+AR(fp)+'، وSpot بعده':'Spot الذهب الحقيقي');
-  t+=md?' (نسخة عندنا آخر تحديث لها '+AR(md)+')':' (xaus.com)';
+  t+=md?' من xaus.com (نسخة عندنا آخر تحديث لها '+ARDT(SPOT_META.mirroredAt.getTime())+')':' من xaus.com';
   t+=lb&&lb===dstr(Date.now())?'، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.':'، وآخر شمعة في الرسم يوم '+AR(lb)+'، والسعر الكبير فوري.';
   return t;
 }
@@ -329,7 +353,6 @@ const lastBarTime=()=>{const a=GOLD();return a.length?a[a.length-1].time:null};
 const mirrorDate=()=>SPOT_META.mirroredAt?dstr(SPOT_META.mirroredAt.getTime()):null;
 /* which of the visible candles are real spot and which are the futures portion of the history */
 function goldSrcNote(c){
-  if(S.goldSrc==='paxg')return 'الرسم: شموع <b>PAXG</b> (توكن) — مش Spot. المصدر الأساسي مش متاح، ودي نسخة بديلة.';
   const all=(c&&c.data)||[];
   const span={d:90,w:70,m:36}[S.tf]||90;
   const d=all.slice(-span);
@@ -395,7 +418,7 @@ function onCross(p){
   const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
   if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
     const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
-    $('hov').textContent='سعر إغلاق '+(S.goldSrc==='paxg'?'PAXG':'Spot الذهب')+' يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
+    $('hov').textContent='سعر إغلاق Spot الذهب يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
   else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(S.oz,2)}
 }
 function showOhlc(b){
@@ -423,8 +446,7 @@ function patchLive(d,val){
 /* the gold series as the page draws it: one series and one last point, used by the chart, the
    chips, the cards and the calculator, so they cannot disagree */
 let GOLDSER=[];
-const paxgNow=()=>S.goldH.length?S.goldH[S.goldH.length-1].close:(S.gold.length?S.gold[S.gold.length-1].close:null);
-function buildGoldSeries(){const v=S.goldSrc==='paxg'?paxgNow():S.oz;GOLDSER=patchLive(S.gold,v);return GOLDSER}
+function buildGoldSeries(){GOLDSER=patchLive(S.gold,S.oz);return GOLDSER}
 const GOLD=()=>GOLDSER.length?GOLDSER:S.gold;
 /* the one change measurement on the page: a bar against the close before it */
 function changeVsPrev(d,i){const b=d&&d[i],p=d&&i>0?d[i-1]:null;if(!b)return null;
@@ -579,7 +601,7 @@ function checkAlerts(){
   ALERTS=ALERTS.filter(a=>{const v=curVal(a.k);if(v==null)return true;
     if((a.dir==='up'&&v>=a.lv)||(a.dir==='down'&&v<=a.lv)){hit=true;
       const m=`🔔 ${AN[a.k][0]} ${a.dir==='up'?'عدّى فوق':'نزل تحت'} ${AN[a.k][1]}${fmt(a.lv,AN[a.k][2])} (دلوقتي ${AN[a.k][1]}${fmt(v,AN[a.k][2])})`;
-      toast(m);try{if(window.Notification&&Notification.permission==='granted')new Notification('أرقام بتحكي',{body:m})}catch(e){}
+      toast(m);try{if(window.Notification&&Notification.permission==='granted')new Notification('الأرقام بتحكي',{body:m})}catch(e){}
       return false}return true});
   if(hit){saveAl();drawAl();try{document.title='🔔 '+document.title.replace(/^🔔 /,'')}catch(e){}}
 }
@@ -594,20 +616,18 @@ $('alist').onclick=e=>{const i=e.target.dataset.i;if(i!=null){ALERTS.splice(+i,1
 $('alas').onchange=()=>{const v=curVal($('alas').value);if(v!=null)$('allv').placeholder=fmt(v,AN[$('alas').value][2])};
 
 /* ---------- self-heal ---------- */
-/* The fallback order stays exactly as it is: live Spot, cached Spot, live PAXG, cached PAXG. What
-   was missing is a way back. A visitor whose one Spot request failed lands on PAXG and stays there
-   for the whole session, and the PAXG series only reaches March 2024, so the past calculator's date
-   floor quietly moves with it. While the page is drawing the fallback, retry the Spot series; when
-   it answers, rebuild everything the series drives, including that floor. */
+/* A visitor whose one Spot request failed is drawing the copy kept on their own device, and would
+   stay on it for the whole session. While that is what the page is drawing, retry the Spot series;
+   when it answers, rebuild everything the series drives, including the past calculator's date floor. */
 let healing=false,healFails=0,healNext=0;
 async function healSpot(){
-  if(S.goldSrc!=='paxg')return 'skip';
+  if(!S.goldCache)return 'skip';
   if(healing)return 'busy';
   healing=true;
   try{
     const out=await loadSpotDaily();
     saveHist('spot',out);
-    S.goldSrc='spot';S.goldCache=false;S.histSrc='live';S.gold=out;S.goldH=[];
+    S.goldSrc='spot';S.goldCache=false;S.histSrc='live';S.gold=out;
     recomputeStories();
     $('widate').min=GRAM[0].time;$('widate').max=dstr(Date.now());
     if($('widate').value)wiRun();
@@ -647,7 +667,7 @@ applyTheme();drawAl();
 (async()=>{
   render();
   refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
-  /* on the fallback: retry the Spot series on the five-minute tick and when the tab comes back */
+  /* while drawing a cached copy: retry the Spot series on the five-minute tick and when the tab comes back */
   setInterval(()=>{healTick()},300000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){healNext=0;healTick()}});
   /* The FX leg is started but never awaited before the first draw: the chart draws from our own
@@ -655,9 +675,7 @@ applyTheme();drawAl();
   const fxJob=loadFxDaily().catch(()=>null);
   const g=await Promise.allSettled([loadGoldDaily()]);
   if(g[0].status==='fulfilled')S.gold=g[0].value;
-  /* the PAXG hourly feed is only fetched when the fallback series is the one being drawn */
-  if(S.goldSrc==='paxg'){const h=await loadGoldHourly();if(h.length)S.goldH=h}
-  if(!S.gold.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
+  if(!S.gold.length){$('cmsg').classList.remove('sk');$('cmsg').style.display='flex';$('cmsg').textContent=noChartMsg();$('big').classList.remove('sk');return}
   recomputeStories();
   window.__ready=true;
   drawHero();if(window.__test)window.__test();drawChart();render();
