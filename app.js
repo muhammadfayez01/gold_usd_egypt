@@ -81,21 +81,56 @@ function subLine(id,parts){const el=$(id);if(!el)return;el.textContent='';if(!pa
 const dstr=ms=>new Date(ms).toISOString().slice(0,10);
 /* Last good history, kept on the device. This replaces the old data/market.json fallback,
    which never existed on the site and answered 404. */
-const HIST_KEY={gold:'hist:gold',fx:'hist:fx'};
-function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify(v.map(x=>k==='gold'?[x.time,x.open,x.high,x.low,x.close]:[x.time,x.value])))}catch(e){}}
+const HIST_KEY={spot:'hist:spot',gold:'hist:gold',fx:'hist:fx'};
+function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify(v.map(x=>k==='fx'?[x.time,x.value]:[x.time,x.open,x.high,x.low,x.close])))}catch(e){}}
 function readHist(k){try{const a=JSON.parse(localStorage.getItem(HIST_KEY[k])||'null');
   if(!Array.isArray(a)||a.length<10)return null;
-  return k==='gold'?a.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]})):a.map(r=>({time:r[0],value:r[1]}))}catch(e){return null}}
+  return k==='fx'?a.map(r=>({time:r[0],value:r[1]})):a.map(r=>({time:r[0],open:r[1],high:r[2],low:r[3],close:r[4]}))}catch(e){return null}}
 async function jRetry(u,t){try{return await j(u,t)}catch(e){return await j(u,t)}}
-async function loadGoldDaily(){
+/* ---------- gold history: real spot first, PAXG only as a stated fallback ---------- */
+/* xaus.com serves 1,259 daily points (close/high/low) and allows cross-origin reads. It has no
+   open, so a day's open is the previous day's close: one rule for the whole series, which also
+   makes "the day's change" and "the chart's last candle" the same measurement. */
+const SPOT_URL='https://xaus.com/api/v1/history';
+let SPOT_META={firstParty:null,at:null,source:'xaus.com'};
+async function loadSpotDaily(){
+  const d=await jRetry(SPOT_URL,20000);
+  const pts=d&&Array.isArray(d.points)?d.points:null;
+  if(!pts||pts.length<60)throw new Error('bad spot payload');
+  const out=[];let prev=null,lastDate=null;
+  for(const p of pts){
+    const time=String(p&&p.d||'').slice(0,10);
+    if(!/^\d{4}-\d\d-\d\d$/.test(time)||time===lastDate)continue;
+    const c=Number(p.c),h=Number(p.h),l=Number(p.l);
+    if(!(c>0)||!(h>0)||!(l>0))continue;
+    const open=prev!=null?prev:c;
+    out.push({time,open,high:Math.max(h,c,open),low:Math.min(l,c,open),close:c});
+    prev=c;lastDate=time;
+  }
+  if(out.length<60)throw new Error('short spot series');
+  SPOT_META={firstParty:d.first_party_from?String(d.first_party_from).slice(0,10):null,at:d.updated_at?new Date(d.updated_at):null,source:'xaus.com'};
+  return out;
+}
+/* PAXG is a gold-backed token, not the metal: it is kept only as a fallback, and the page says so
+   whenever it is the series being drawn. */
+async function loadPaxgDaily(){
   let out=null;
   try{const d=await jRetry('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1d&limit=1000',20000);
     out=d.map(k=>({time:dstr(k[0]),open:+k[1],high:+k[2],low:+k[3],close:+k[4]}))}
   catch(e1){try{const d=await jRetry('https://api.exchange.coinbase.com/products/PAXG-USD/candles?granularity=86400',20000);
     out=d.map(k=>({time:dstr(k[0]*1000),low:+k[1],high:+k[2],open:+k[3],close:+k[4]})).sort((a,b)=>a.time<b.time?-1:1)}catch(e2){}}
-  if(out&&out.length){saveHist('gold',out);S.histSrc='live';return out}
+  return out&&out.length?out:null;
+}
+/* order of preference: live spot, the spot series kept on this device, live PAXG, cached PAXG.
+   The page names whichever one it is drawing, so a fallback can never pass for the primary. */
+async function loadGoldDaily(){
+  try{const out=await loadSpotDaily();saveHist('spot',out);S.goldSrc='spot';S.goldCache=false;S.histSrc='live';return out}catch(e){}
+  const cachedSpot=readHist('spot');
+  if(cachedSpot){S.goldSrc='spot';S.goldCache=true;S.histSrc='cache';return cachedSpot}
+  const paxg=await loadPaxgDaily();
+  if(paxg){saveHist('gold',paxg);S.goldSrc='paxg';S.goldCache=false;S.histSrc='live';return paxg}
   const cached=readHist('gold');
-  if(cached){S.histSrc='cache';return cached}
+  if(cached){S.goldSrc='paxg';S.goldCache=true;S.histSrc='cache';return cached}
   throw new Error('no gold history')
 }
 async function loadFxDaily(){
@@ -108,14 +143,12 @@ async function loadFxDaily(){
   if(cached){S.histSrc='cache';return cached}
   throw new Error('no fx history')
 }
-/* 1h PAXG candles: only used to measure the last 24 hours on one basis (PAXG to PAXG). */
+/* 1h PAXG candles: only needed to carry a PAXG fallback series to its latest price. Never used
+   for a percentage while the spot series is loaded. */
 async function loadGoldHourly(){
   try{const d=await j('https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=1h&limit=30',12000);
     return d.map(k=>({time:+k[0],close:+k[4]}))}catch(e){return []}
 }
-function hourlyBack(h){const a=S.goldH;if(!a.length)return null;
-  const tgt=a[a.length-1].time-h*3600e3;let r=null;
-  for(const x of a){if(x.time<=tgt)r=x.close;else break}return r}
 /* the site's "now" for a valuation: live spot x live USD, never a candle close */
 const nowGram=()=>g21();
 /* a change too small to print as a number is said in words, never rounded to 0.0% */
@@ -131,37 +164,45 @@ function aggregate(c,tf){if(tf==='d')return c;const out=[];let cur=null,key=null
     else{cur.high=Math.max(cur.high,x.high);cur.low=Math.min(cur.low,x.low);cur.close=x.close}}
   return out}
 function gramCandles(){const k=21/24/OZ_G;
-  return S.gold.map(x=>{const f=fxAt(x.time);return f?{time:x.time,open:x.open*f*k,high:x.high*f*k,low:x.low*f*k,close:x.close*f*k}:null}).filter(Boolean)}
+  return GOLD().map(x=>{const f=fxAt(x.time);return f?{time:x.time,open:x.open*f*k,high:x.high*f*k,low:x.low*f*k,close:x.close*f*k}:null}).filter(Boolean)}
 let GRAM=[];
 
 /* ---------- stories (computed only from the data above) ---------- */
 const up=(p,m,f)=>p>=0?m:f;
-function closeBack(arr,n,key='close'){return arr.length>n?arr[arr.length-1-n][key]:null}
 function lastBefore(arr,date,key='close'){let r=null;for(const x of arr){if(x.time<date)r=x;else break}return r?r[key]:null}
 function monthStart(){return dstr(Date.now()).slice(0,7)+'-01'}
-/* Basis rule, applied everywhere: a change is measured PAXG to PAXG; a valuation (what it is worth
-   now) is live spot x live USD. Each sentence names the basis it used. */
+/* Basis rule, applied everywhere: a change is measured on one series, from one instrument, to the
+   live spot the page shows; a valuation (what it is worth now) is live spot x live USD. Each
+   sentence names the series it used. */
 function stories(){
   const out={};
-  const g=S.gold;
+  const g=GOLD();
   if(g.length>35){
-    const last=g[g.length-1].close,d1=closeBack(g,1),d7=closeBack(g,7),d30=closeBack(g,30);
-    const h24=hourlyBack(24);
+    const last=g[g.length-1].close;
+    /* calendar windows, not bar counts: the spot series skips weekends, so 30 bars would be six
+       weeks and the "30 يوم" label would be wrong */
+    const agoBar=n=>{const t=dstr(Date.now()-n*864e5);let r=null;for(const x of g){if(x.time<=t)r=x;else break}return r};
+    const b7=agoBar(7),b30=agoBar(30);
+    const d7=b7?b7.close:null,d30=b30?b30.close:null;
+    /* the day chip and the chart's last candle are the same measurement: the last bar against the
+       close before it, on the series the chart is drawing */
+    const day=changeVsPrev(g,g.length-1);
     /* One end point for every gold change: the live price the page is showing, never the last
        candle close. That keeps the 30-day figure one number on the chip, the ounce card and the
        gram card. Falls back to the last candle only when there is no live spot at all. */
     const end=S.oz||last;
-    const w=g.slice(-90);let hi=w[0],lo=w[0];for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
+    const w=g.filter(x=>x.time>=dstr(Date.now()-90*864e5));
+    let hi=w[0]||g[g.length-1],lo=hi;for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
     const ms=lastBefore(g,monthStart());
-    const p7=pct(d7,end),p30=pct(d30,end);
+    const p7=d7!=null?pct(d7,end):null,p30=d30!=null?pct(d30,end):null;
     /* The one 30-day gold figure. The chip, the ounce sentence and the gram sentence all print
        this variable, so they cannot be computed from different snapshots. */
     out.g30=p30;
     /* nothing in this block is painted until the live price is here: a chip measured against a
        candle while the headline is still a placeholder would be two numbers disagreeing about
        what "now" is, which is the one thing the page must never show */
-    if(S.oz)out.chips=[['24س',pct(h24!=null?h24:d1,end)],['7 أيام',p7],['30 يوم',out.g30]].filter(c=>c[1]!=null&&isFinite(c[1]));
-    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على شموع PAXG).`;
+    if(S.oz)out.chips=[['اليوم',day],['7 أيام',p7],['30 يوم',out.g30]].filter(c=>c[1]!=null&&isFinite(c[1]));
+    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على ${S.goldSrc==='paxg'?'شموع PAXG':'سبوت الذهب'}).`;
     if(S.oz){
       const fh=pct(hi.high,S.oz);
       out.big=out.oz+` أعلى إغلاق في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
@@ -170,26 +211,33 @@ function stories(){
   }
   const f=S.fx;
   if(f.length>35&&S.usd){
-    const d30=f[f.length-31]?f[f.length-31].value:f[0].value;
-    const y=f.slice(-365);let hi=y[0];for(const x of y)if(x.value>hi.value)hi=x;
+    const cut=dstr(Date.now()-30*864e5);
+    let f30=null;for(const x of f){if(x.time<=cut)f30=x.value;else break}
+    const d30=f30!=null?f30:f[0].value;
+    const y=f.filter(x=>x.time>=dstr(Date.now()-365*864e5));let hi=y[0]||f[f.length-1];for(const x of y)if(x.value>hi.value)hi=x;
     const p=pct(d30,S.usd);
     out.usd=`الدولار ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(S.usd,2)} جنيه، والسعر الحالي فوري). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
   }
   const nowG=nowGram();
-  if(GRAM.length>35&&f.length>35&&nowG!=null&&S.usd){
-    const n=GRAM.length,g30=GRAM[n-31].close;
-    const ozp=out.g30;
-    const fxp=pct(fxAt(S.gold[n-31].time),S.usd);
-    const p=pct(g30,nowG);
-    out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}، والاتنين مع بعض بيفسّروا الحركة.`;
-    const diff=(nowG-g30)*8;
-    out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
+  if(GRAM.length>35&&f.length>35&&nowG!=null&&S.usd&&out.g30!=null){
+    /* one start date for all three legs: the gram bar, the gold leg and the dollar leg are read at
+       the same date, so the sentence's own arithmetic closes. Reading them at two different series
+       indices only lined up while both series had the same length and the same daily grid. */
+    const gb=GRAM.find(x=>x.time>=dstr(Date.now()-30*864e5))||null;
+    if(gb){
+      const ozp=out.g30;
+      const fxp=pct(fxAt(gb.time),S.usd);
+      const p=pct(gb.close,nowG);
+      out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}، والاتنين مع بعض بيفسّروا الحركة.`;
+      const diff=(nowG-gb.close)*8;
+      out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
+    }
   }
   return out;
 }
 
 /* the one place the sentences are built: same inputs, same instant, every time the live side moves */
-function recomputeStories(){if(S.gold&&S.gold.length>35&&S.fx&&S.fx.length>35){GRAM=gramCandles();ST=stories()}return ST}
+function recomputeStories(){buildGoldSeries();if(S.gold&&S.gold.length>35&&S.fx&&S.fx.length>35){GRAM=gramCandles();ST=stories()}return ST}
 
 /* ---------- render ---------- */
 let ST={};
@@ -214,7 +262,9 @@ function render(){
   $('tk').innerHTML=tk+tk;
   if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
-  $('basline').textContent='السعر الكبير فوري من Gold API. كل النسب محسوبة على شموع PAXG وتنتهي عند السعر الفوري.';
+  $('basline').textContent=srcLine();
+  $('basline').className='honest'+((S.goldSrc==='paxg'||S.goldCache)?' warn':'');
+  const pt=$('ptgold');if(pt)pt.textContent=S.goldSrc==='paxg'?'PAXG':'سبوت';
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
@@ -239,17 +289,43 @@ async function refresh(which){
      price response landed after the candle histories. */
   recomputeStories();
   render();
+  syncChartLast();
 }
 
 /* ---------- chart ---------- */
+/* what the page is drawing, said plainly, including every case where it is not the primary */
+function srcLine(){
+  const stale=S.gold.length?AR(S.gold[S.gold.length-1].time):'';
+  if(S.goldSrc==='paxg')return 'الرسم والنسب على شموع PAXG (توكن ذهب) لأن سبوت الذهب مش متاح دلوقتي — الرقم الكبير سبوت، فممكن يختلف عن الشارت.'+(S.goldCache?' نسخة محفوظة من '+stale+'.':'');
+  if(S.goldCache)return 'الشموع من نسخة سبوت محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
+  return 'السعر الكبير فوري من Gold API. الشموع والنسب من سبوت الذهب الحقيقي (xaus.com)، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.';
+}
+/* which of the visible candles are real spot and which are the futures portion of the history */
+function goldSrcNote(c){
+  if(S.goldSrc==='paxg')return 'الرسم: شموع <b>PAXG</b> (توكن) — مش سبوت. المصدر الأساسي مش متاح، ودي نسخة بديلة.';
+  const all=(c&&c.data)||[];
+  const span={d:90,w:70,m:36}[S.tf]||90;
+  const d=all.slice(-span);
+  const fp=SPOT_META.firstParty;
+  const fut=fp?d.filter(x=>x.time<fp).length:0;
+  const live=d.length-fut;
+  const unit=S.tf==='w'?'أسبوع':S.tf==='m'?'شهر':'يوم';
+  let t='الرسم: <b>سبوت الذهب</b> من xaus.com. ';
+  if(!fp||!fut)t+='كل الشموع الظاهرة ('+live+' '+unit+') سبوت حقيقي.';
+  else if(!live)t+='كل الشموع الظاهرة ('+fut+' '+unit+') قبل '+AR(fp)+'، وهي عقود COMEX مش سبوت.';
+  else t+='آخر '+live+' '+unit+' سبوت حقيقي، والـ'+fut+' '+unit+' اللي قبلهم (قبل '+AR(fp)+') عقود COMEX مش سبوت.';
+  t+=' الافتتاح = إغلاق اليوم السابق، وآخر شمعة = السعر الفوري اللي فوق.';
+  if(S.goldCache)t+=' <b>نسخة محفوظة على جهازك.</b>';
+  return t;
+}
 const NOTES={
- gold:'شموع <b>PAXG/USD</b> اليومية (توكن مدعوم بأونصة ذهب) من Binance. قريبة جداً من الذهب الفوري لكنها مش نفس السعر.',
- gram:'<b>محسوب:</b> شموع PAXG × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
+ gold:'شموع <b>سبوت الذهب</b> XAU/USD اليومية من xaus.com. الافتتاح = إغلاق اليوم السابق (المصدر مش بيوفر افتتاح)، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.',
+ gram:'<b>محسوب:</b> شموع سبوت الذهب × سعر الدولار اليومي ÷ 31.1035 × 21/24. مرجعي، بدون مصنعية، ومش سعر الصاغة.',
  usd:'سعر الدولار اليومي من <b>Frankfurter</b> (سعر واحد في اليوم، مش شموع ساعة). في "يوم" خط، وفي "أسبوع/شهر" شموع من القيم اليومية.',
  cmp:'<b>مقارنة محسوبة:</b> جرام الذهب عيار 21 بالجنيه (من PAXG × الدولار) مقابل سعر الدولار، الاتنين مبدوءين من 100 في أول الفترة. بيانات يومية، مرجعية.'
 };
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-let chart=null,list=[],cur=null,hovering=false;
+let chart=null,list=[],cur=null,hovering=false,visKey=null;
 function cTheme(){const l=S.theme==='light';return {layout:{background:{type:'solid',color:'transparent'},textColor:l?'#4a6870':'#7f9a9c',fontFamily:'Cairo, sans-serif'},
   grid:{vertLines:{color:l?'rgba(7,151,140,.08)':'rgba(25,211,197,.06)'},horzLines:{color:l?'rgba(7,151,140,.1)':'rgba(25,211,197,.08)'}},
   rightPriceScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)'},timeScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)',rightOffset:3}}}
@@ -277,22 +353,39 @@ function onCross(p){
 function showOhlc(b){
   const el=$('ohlc');if(!b||!cur){el.innerHTML='&nbsp;';return}
   const f=v=>cur.pre+fmt(v,cur.dec);
-  if(b.open!=null){const ch=(b.close-b.open)/b.open*100;
-    el.innerHTML=`<span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%</span>`}
+  if(b.open!=null){
+    /* the same call the day chip uses, so the % under the chart and the chip are one number */
+    const i=cur.data?cur.data.findIndex(x=>x.time===b.time):-1;
+    const ch=i>0?changeVsPrev(cur.data,i):(b.close-b.open)/b.open*100;
+    const win=S.tf==='w'?' (أسبوع)':S.tf==='m'?' (شهر)':'';
+    el.innerHTML=`<span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%${win}</span>`}
   else el.innerHTML=`<span><b>${f(b.value)}</b></span>`;
 }
-/* replace the newest candle's close with the live computed value, so a chart's last point
-   never disagrees with the cards above it. */
-function liveLast(d){
-  const v=nowGram();if(!d.length||v==null)return d;
-  const out=d.slice(),last=out[out.length-1];
-  out[out.length-1]={time:last.time,open:last.open,close:v,high:Math.max(last.high!=null?last.high:v,v),low:Math.min(last.low!=null?last.low:v,v)};
+/* The last point of any series is the live number the page shows, never a stale close. If the
+   source has not printed today yet, today's candle opens at the previous close, which is what the
+   day's change is measured from anyway. */
+function patchLive(d,val){
+  if(!d||!d.length||val==null||!Number.isFinite(val))return d||[];
+  const today=dstr(Date.now()),out=d.slice(),last=out[out.length-1];
+  const gap=Math.round((Date.parse(today)-Date.parse(last.time))/864e5);
+  if(last.time===today){out[out.length-1]={time:last.time,open:last.open,close:val,high:Math.max(last.high!=null?last.high:val,val),low:Math.min(last.low!=null?last.low:val,val)}}
+  else if(gap>0&&gap<=4){out.push({time:today,open:last.close,high:Math.max(last.close,val),low:Math.min(last.close,val),close:val})}
   return out;
 }
+/* the gold series as the page draws it: one series and one last point, used by the chart, the
+   chips, the cards and the calculator, so they cannot disagree */
+let GOLDSER=[];
+const paxgNow=()=>S.goldH.length?S.goldH[S.goldH.length-1].close:(S.gold.length?S.gold[S.gold.length-1].close:null);
+function buildGoldSeries(){const v=S.goldSrc==='paxg'?paxgNow():S.oz;GOLDSER=patchLive(S.gold,v);return GOLDSER}
+const GOLD=()=>GOLDSER.length?GOLDSER:S.gold;
+/* the one change measurement on the page: a bar against the close before it */
+function changeVsPrev(d,i){const b=d&&d[i],p=d&&i>0?d[i-1]:null;if(!b)return null;
+  if(p)return pct(p.close,b.close);
+  return b.open!=null?pct(b.open,b.close):null}
 function seriesData(){
   const a=S.asset,tf=S.tf;
-  if(a==='gold')return {kind:'candle',data:aggregate(S.gold,tf),dec:2,pre:'$'};
-  if(a==='gram')return {kind:'candle',data:liveLast(aggregate(GRAM,tf)),dec:0,pre:''};
+  if(a==='gold')return {kind:'candle',data:aggregate(GOLD(),tf),dec:2,pre:'$'};
+  if(a==='gram')return {kind:'candle',data:patchLive(aggregate(GRAM,tf),nowGram()),dec:0,pre:''};
   if(a==='usd'){if(tf==='d')return {kind:'line',data:S.fx,dec:3,pre:''};
     const f=S.fx.map(x=>({time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}));
     return {kind:'candle',data:aggregate(f,tf),dec:3,pre:''}}
@@ -341,6 +434,11 @@ function drawChart(){
   const m=$('cmsg');
   if(!cur.data.length){m.classList.remove('sk');m.style.display='flex';m.textContent='مفيش بيانات لهذه الفترة';return}
   m.style.display='none';
+  /* keep the visitor's zoom only while the same series is being redrawn (a live tick); a
+     timeframe or asset change gets the default window for that view */
+  const visKeyNow=S.asset+'|'+S.tf;
+  const vis=visKeyNow===visKey?chart.timeScale().getVisibleLogicalRange():null;
+  visKey=visKeyNow;
   for(const s of list)chart.removeSeries(s);list=[];hovering=false;$('hov').innerHTML='&nbsp;';
   const pf={type:'price',precision:cur.dec,minMove:Math.pow(10,-cur.dec)};
   const up=css('--up'),dn=css('--down');
@@ -358,17 +456,28 @@ function drawChart(){
     $('mknote').textContent=`من ${AR(cur.g[0].time)}: 100 جنيه بقوا ${fmt(ga,1)} في الذهب (عيار 21 محسوب) و${fmt(fa,1)} في الدولار. فرق ${fmt(Math.abs(ga-fa),1)} نقطة لصالح ${ga>=fa?'الذهب':'الدولار'}.`;
   }
   const n=cur.data.length,span=cur.kind==='cmp'?n:{d:90,w:70,m:36}[S.tf];
-  if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
+  if(vis&&cur.kind!=='cmp'&&n>2){const to=Math.min(vis.to,n+3);chart.timeScale().setVisibleLogicalRange({from:Math.max(0,Math.min(vis.from,to-5)),to})}
+  else if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
+  $('gsrc').innerHTML=goldSrcNote(cur);
   if(cur.kind==='cmp'){cur.data=[]; cur.data=cur.g}
   showOhlc(cur.kind==='cmp'?null:lastBar());
   if(cur.kind==='cmp')$('ohlc').innerHTML='&nbsp;';
 }
 function drawHero(){
-  const c=S.gold.slice(-90);if(c.length<5)return;
+  const c=GOLD().filter(x=>x.time>=dstr(Date.now()-90*864e5));if(c.length<5)return;
   const ys=c.map(x=>x.close),mn=Math.min(...ys),mx=Math.max(...ys);
   const X=i=>10+i*(780/(c.length-1)),Y=v=>225-(v-mn)/(mx-mn||1)*185;
   $('hline').setAttribute('d',c.map((x,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(x.close).toFixed(1)).join(''));
   const h=$('hdot');h.setAttribute('cx',X(c.length-1));h.setAttribute('cy',Y(c[c.length-1].close));
+}
+
+/* a live tick moves the chart's last candle as well, so the % under the chart and the chip stay
+   one number instead of drifting apart between refreshes */
+function syncChartLast(){
+  if(!chart||!cur||cur.kind!=='candle'||S.asset!=='gold')return;
+  const want=GOLD(),last=want[want.length-1],shown=cur.data&&cur.data[cur.data.length-1];
+  if(!last||!shown)return;
+  if(shown.time!==last.time||Math.abs(shown.close-last.close)>1e-9)drawChart();
 }
 
 /* ---------- what if ---------- */
@@ -378,9 +487,9 @@ function wiRun(){
   /* the empty state is deliberate: the calculator opens with no amount and no date, and each one
      says which of the two it still needs instead of printing a zero or a divide-by-zero */
   if(hint)hint.textContent=date?('تاريخ الشراء: '+AR(date)):'اختار تاريخ من الأزرار السريعة أو من التقويم.';
-  if(!S.gold.length){box.innerHTML='<div class="small">بانتظار بيانات الشموع...</div>';return}
+  if(!GOLD().length){box.innerHTML='<div class="small">بانتظار بيانات الشموع...</div>';return}
   if(!date){box.innerHTML='<div class="small">اختار تاريخ الشراء الأول (زر سريع فوق، أو التقويم).</div>';return}
-  const row=S.gold.find(x=>x.time>=date)||null;
+  const row=GOLD().find(x=>x.time>=date)||null;
   if(!row||!gm||date<gm||date>today){box.innerHTML=`<div class="small">اختار تاريخ بين ${gm?AR(gm):''} والنهاردة.</div>`;return}
   if(!(amt>0)){box.innerHTML=`<div class="small">التاريخ متظبط على ${AR(date)}. اكتب المبلغ بالجنيه علشان نحسب النتيجة.</div>`;return}
   const gb=GRAM.find(x=>x.time>=date);const f0=fxAt(gb.time),nowG=g21(),nowF=S.usd;
@@ -388,7 +497,7 @@ function wiRun(){
   const grams=amt/gb.close,gv=grams*nowG,gp=pct(amt,gv);
   const dol=amt/f0,dv=dol*nowF,dp=pct(amt,dv);
   const win=gv>=dv?'g':'d';
-  box.innerHTML=`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من PAXG)</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
+  box.innerHTML=`<div class="${win==='g'?'win':''}"><h3>ذهب عيار 21 (محسوب من سبوت الذهب)</h3><div class="v">${fmt(gv,0)} جنيه</div><div class="small">اشتريت ${fmt(grams,1)} جرام بسعر ${fmt(gb.close,0)} للجرام يوم ${AR(gb.time)} | <b class="${gp>=0?'up':'down'}">${sgn(gp)}</b></div></div>
   <div class="${win==='d'?'win':''}"><h3>دولار</h3><div class="v">${fmt(dv,0)} جنيه</div><div class="small">اشتريت ${fmt(dol,0)}$ بسعر ${fmt(f0,2)} | <b class="${dp>=0?'up':'down'}">${sgn(dp)}</b></div></div>
   <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
 }
@@ -441,8 +550,10 @@ applyTheme();drawAl();
 (async()=>{
   render();
   refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
-  const [g,f,h]=await Promise.allSettled([loadGoldDaily(),loadFxDaily(),loadGoldHourly()]);
-  if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;if(h.status==='fulfilled')S.goldH=h.value;
+  const [g,f]=await Promise.allSettled([loadGoldDaily(),loadFxDaily()]);
+  if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;
+  /* the PAXG hourly feed is only fetched when the fallback series is the one being drawn */
+  if(S.goldSrc==='paxg'){const h=await loadGoldHourly();if(h.length)S.goldH=h}
   if(!S.gold.length||!S.fx.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
   recomputeStories();
   const mn=GRAM[0].time;$('widate').min=mn;$('widate').max=dstr(Date.now());
