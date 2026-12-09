@@ -128,6 +128,7 @@ footer{margin-top:30px;text-align:center}
 .wi input{width:100%;direction:ltr;text-align:center}
 .quick{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .quick button{padding:4px 12px;font-size:.82rem}
+.quick button.on{background:linear-gradient(135deg,var(--gold),#c99a2a);color:#1b1300;border-color:var(--gold)}
 .res{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:12px}
 .res>div{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--ctl)}
 .res h3{margin:0;font-size:.82rem;color:var(--mu);font-weight:600}
@@ -214,9 +215,10 @@ footer{margin-top:30px;text-align:center}
   <div class="card panel" id="wi">
     <h2>لو كنت اشتريت قبل كده؟ (حاسبة الماضي)</h2>
     <div class="wi">
-      <div><label for="wiamt">المبلغ بالجنيه</label><input id="wiamt" type="number" min="1" value="100000"></div>
+      <div><label for="wiamt">المبلغ بالجنيه</label><input id="wiamt" type="number" min="0" inputmode="numeric" placeholder="0" value=""></div>
       <div><label for="widate">تاريخ الشراء</label><input id="widate" type="date"></div>
     </div>
+    <div class="small" id="wihint" style="margin:-2px 0 6px">اختار تاريخ من الأزرار السريعة أو من التقويم.</div>
     <div class="quick" id="wiq"><button type="button" data-d="30">قبل شهر</button><button type="button" data-d="90">قبل 3 شهور</button><button type="button" data-d="180">قبل 6 شهور</button><button type="button" data-d="365">قبل سنة</button></div>
     <div class="res" id="wires"><div class="small">اختار تاريخ علشان تشوف النتيجة.</div></div>
     <div class="honest">بسعر إغلاق اليوم المختار: الذهب = شموع PAXG محسوبة بالجنيه لعيار 21، والدولار = سعر Frankfurter اليومي. بدون مصنعية ولا فرق بيع وشراء ولا رسوم. اللي حصل في الماضي مش ضمان للمستقبل، ومش نصيحة استثمارية.</div>
@@ -244,8 +246,8 @@ footer{margin-top:30px;text-align:center}
   </div>
 
   <div class="two">
-    <div class="card"><h2>حاسبة الذهب</h2><div class="row"><input id="g" type="number" min="0" value="10" aria-label="عدد الجرامات"><label>جرام (العيار المختار) =</label></div><div class="big" id="gres">--</div><div class="note">بدون مصنعية ولا دمغة.</div></div>
-    <div class="card"><h2>حاسبة الدولار</h2><div class="row"><input id="d" type="number" min="0" value="100" aria-label="المبلغ بالدولار"><label>دولار =</label></div><div class="big" id="dres">--</div></div>
+    <div class="card"><h2>حاسبة الذهب</h2><div class="row"><input id="g" type="number" min="0" inputmode="decimal" placeholder="0" value="" aria-label="عدد الجرامات"><label>جرام (العيار المختار) =</label></div><div class="big" id="gres">--</div><div class="note">بدون مصنعية ولا دمغة.</div></div>
+    <div class="card"><h2>حاسبة الدولار</h2><div class="row"><input id="d" type="number" min="0" inputmode="decimal" placeholder="0" value="" aria-label="المبلغ بالدولار"><label>دولار =</label></div><div class="big" id="dres">--</div></div>
   </div>
 
   <div class="card panel"><h2>أسعار الجرام لكل العيارات</h2>

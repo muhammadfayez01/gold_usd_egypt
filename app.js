@@ -151,11 +151,17 @@ function stories(){
        candle close. That keeps the 30-day figure one number on the chip, the ounce card and the
        gram card. Falls back to the last candle only when there is no live spot at all. */
     const end=S.oz||last;
-    out.chips=[['24س',pct(h24!=null?h24:d1,end)],['7 أيام',pct(d7,end)],['30 يوم',pct(d30,end)]].filter(c=>c[1]!=null&&isFinite(c[1]));
     const w=g.slice(-90);let hi=w[0],lo=w[0];for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
     const ms=lastBefore(g,monthStart());
     const p7=pct(d7,end),p30=pct(d30,end);
-    out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على شموع PAXG).`;
+    /* The one 30-day gold figure. The chip, the ounce sentence and the gram sentence all print
+       this variable, so they cannot be computed from different snapshots. */
+    out.g30=p30;
+    /* nothing in this block is painted until the live price is here: a chip measured against a
+       candle while the headline is still a placeholder would be two numbers disagreeing about
+       what "now" is, which is the one thing the page must never show */
+    if(S.oz)out.chips=[['24س',pct(h24!=null?h24:d1,end)],['7 أيام',p7],['30 يوم',out.g30]].filter(c=>c[1]!=null&&isFinite(c[1]));
+    if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على شموع PAXG).`;
     if(S.oz){
       const fh=pct(hi.high,S.oz);
       out.big=out.oz+` أعلى إغلاق في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
@@ -172,7 +178,7 @@ function stories(){
   const nowG=nowGram();
   if(GRAM.length>35&&f.length>35&&nowG!=null&&S.usd){
     const n=GRAM.length,g30=GRAM[n-31].close;
-    const ozp=pct(S.gold[n-31].close,S.oz);
+    const ozp=out.g30;
     const fxp=pct(fxAt(S.gold[n-31].time),S.usd);
     const p=pct(g30,nowG);
     out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}، والاتنين مع بعض بيفسّروا الحركة.`;
@@ -181,6 +187,9 @@ function stories(){
   }
   return out;
 }
+
+/* the one place the sentences are built: same inputs, same instant, every time the live side moves */
+function recomputeStories(){if(S.gold&&S.gold.length>35&&S.fx&&S.fx.length>35){GRAM=gramCandles();ST=stories()}return ST}
 
 /* ---------- render ---------- */
 let ST={};
@@ -196,8 +205,10 @@ function render(){
   $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)'+localAge:'عالمي محسوب'):'';
   const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
   $('tb').innerHTML=KARATS.map(k=>`<tr><td>عيار ${k}</td><td class="n">${fmt(gramPrice(k),0)}</td></tr>`).join('');
-  $('gres').textContent=g?fmt((+$('g').value||0)*g,0)+' جنيه':'--';
-  $('dres').textContent=S.usd?fmt((+$('d').value||0)*S.usd,2)+' جنيه':'--';
+  /* the calculators start empty: nothing is computed until the visitor types a number */
+  const gIn=+$('g').value||0,dIn=+$('d').value||0;
+  $('gres').textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
+  $('dres').textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
   $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
   const tk=`MOHAMED FAYEZ<i>✦</i>XAU/USD $${fmt(S.oz)}<i>✦</i>USD/EGP ${fmt(S.usd)}<i>✦</i>21K GRAM EGP ${fmt(gramPrice(21),0)}<i>✦</i>NUMBERS TELL STORIES<i>✦</i>`;
   $('tk').innerHTML=tk+tk;
@@ -226,7 +237,7 @@ async function refresh(which){
   /* The sentences are about live numbers, so they are recomputed every time the live side moves.
      Computing them only once left the 30-day sentences missing for the whole session whenever a
      price response landed after the candle histories. */
-  if(S.gold&&S.gold.length>35&&S.fx&&S.fx.length>35){GRAM=gramCandles();ST=stories()}
+  recomputeStories();
   render();
 }
 
@@ -362,11 +373,16 @@ function drawHero(){
 
 /* ---------- what if ---------- */
 function wiRun(){
-  const amt=+$('wiamt').value,date=$('widate').value;const box=$('wires');
-  if(!(amt>0)||!date||!S.gold.length){box.innerHTML='<div class="small">اكتب مبلغ واختار تاريخ.</div>';return}
+  const amt=+$('wiamt').value||0,date=$('widate').value,box=$('wires'),hint=$('wihint');
+  const gm=GRAM.length?GRAM[0].time:null,today=dstr(Date.now());
+  /* the empty state is deliberate: the calculator opens with no amount and no date, and each one
+     says which of the two it still needs instead of printing a zero or a divide-by-zero */
+  if(hint)hint.textContent=date?('تاريخ الشراء: '+AR(date)):'اختار تاريخ من الأزرار السريعة أو من التقويم.';
+  if(!S.gold.length){box.innerHTML='<div class="small">بانتظار بيانات الشموع...</div>';return}
+  if(!date){box.innerHTML='<div class="small">اختار تاريخ الشراء الأول (زر سريع فوق، أو التقويم).</div>';return}
   const row=S.gold.find(x=>x.time>=date)||null;
-  const gm=GRAM.length?GRAM[0].time:null;
-  if(!row||!gm||date<gm){box.innerHTML=`<div class="small">التاريخ لازم يكون بعد ${gm?AR(gm):''} (أقدم بيانات عندنا).</div>`;return}
+  if(!row||!gm||date<gm||date>today){box.innerHTML=`<div class="small">اختار تاريخ بين ${gm?AR(gm):''} والنهاردة.</div>`;return}
+  if(!(amt>0)){box.innerHTML=`<div class="small">التاريخ متظبط على ${AR(date)}. اكتب المبلغ بالجنيه علشان نحسب النتيجة.</div>`;return}
   const gb=GRAM.find(x=>x.time>=date);const f0=fxAt(gb.time),nowG=g21(),nowF=S.usd;
   if(!nowG||!nowF){box.innerHTML='<div class="small">بانتظار الأسعار الحية...</div>';return}
   const grams=amt/gb.close,gv=grams*nowG,gp=pct(amt,gv);
@@ -416,8 +432,11 @@ $('rf').onclick=()=>refresh();
 $('asset').onclick=e=>{const a=e.target.dataset.a;if(a){S.asset=a;drawChart()}};
 $('tf').onclick=e=>{const t=e.target.dataset.t;if(t){S.tf=t;drawChart()}};
 $('cr').onclick=e=>{const r=e.target.dataset.r;if(r!=null){S.cr=+r;drawChart()}};
-$('wiamt').oninput=$('widate').onchange=wiRun;
-$('wiq').onclick=e=>{const d=e.target.dataset.d;if(d){$('widate').value=dstr(Date.now()-d*864e5);wiRun()}};
+$('wiamt').oninput=wiRun;
+$('widate').onchange=()=>{[...$('wiq').children].forEach(x=>x.classList.remove('on'));wiRun()};
+$('wiq').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;
+  $('widate').value=dstr(Date.now()-+b.dataset.d*864e5);
+  [...$('wiq').children].forEach(x=>x.classList.toggle('on',x===b));wiRun()};
 applyTheme();drawAl();
 (async()=>{
   render();
@@ -425,7 +444,7 @@ applyTheme();drawAl();
   const [g,f,h]=await Promise.allSettled([loadGoldDaily(),loadFxDaily(),loadGoldHourly()]);
   if(g.status==='fulfilled')S.gold=g.value;if(f.status==='fulfilled')S.fx=f.value;if(h.status==='fulfilled')S.goldH=h.value;
   if(!S.gold.length||!S.fx.length){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل بيانات الشموع، جرّب التحديث بعد قليل';$('big').classList.remove('sk');return}
-  GRAM=gramCandles();ST=stories();
+  recomputeStories();
   const mn=GRAM[0].time;$('widate').min=mn;$('widate').max=dstr(Date.now());
   window.__ready=true;
   drawHero();if(window.__test)window.__test();drawChart();render();
