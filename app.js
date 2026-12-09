@@ -182,16 +182,27 @@ async function loadFxDaily(){
   if(cached){S.histSrc='cache';return cached}
   throw new Error('no fx history')
 }
-/* Said when there is no chart to draw. It names what failed, gives the exact time of the newest
-   reading we hold, and says why that reading is not being drawn. It never leaves the box blank and
-   never lets an old series pass for a current one. */
+/* Said when there is no chart to draw. One sentence, shared by the chart box and the calculator so
+   the two can never say different things about the same missing series. It carries three facts and
+   nothing else: nothing is drawn, which source last answered and when, and why that reading is not
+   being drawn. The reason is worked out from the real cause, never assumed, so a copy we refuse for
+   being hours old is never described as older than a day, and a copy with no timestamp is not given
+   one. It never promises that something is coming. */
 function noChartMsg(){
-  const at=GOLD_WHY.cachedAt||SPOT_WHY.mirrorAt;
-  const when=at?ARDT(at):'';
-  const live=SPOT_WHY.liveFailed?'مصدر الشموع (xaus.com) مش بيرد دلوقتي':'مفيش نسخة شموع متاحة دلوقتي';
-  if(GOLD_WHY.cachedRefused)return live+'، وآخر نسخة محفوظة على جهازك من '+when+' — أقدم من '+(CACHE_MAX_MS/3600e3).toLocaleString('ar-EG')+' ساعات، فمش بنرسمها كأنها حديثة. الرسم مش متاح لحد ما المصدر يرجع.';
-  if(SPOT_WHY.mirrorRefused==='old')return live+'، وآخر نسخة عندنا من '+when+' — أقدم من '+(MIRROR_MAX_MS/3600e3).toLocaleString('ar-EG')+' ساعة، فمش بنرسمها. الرسم مش متاح لحد ما المصدر يرجع.';
-  return live+'، ومفيش نسخة محفوظة نقدر نعتمد عليها. الرسم مش متاح لحد ما المصدر يرجع.';
+  const SRC='xaus.com';
+  /* the newest reading we still hold decides both the time and the reason, so they cannot disagree */
+  const devAt=GOLD_WHY.cachedAt,mirAt=SPOT_WHY.mirrorAt;
+  let at=null,bound=0;
+  if(devAt&&(!mirAt||devAt>=mirAt)){at=devAt;bound=CACHE_MAX_MS}
+  else if(mirAt){at=mirAt;bound=MIRROR_MAX_MS}
+  const hours=bound/3600e3;
+  const num=hours.toLocaleString('ar-EG');
+  const unit=hours>=11?'ساعة':'ساعات';
+  const seen=at?('آخر قراءة وصلت من '+SRC+' كانت الساعة '+ARDT(at)):('مفيش قراءة من '+SRC+' وصلت');
+  const why=at?('وأقدم من '+num+' '+unit+'، فمش بنعرضها كأنها حالية')
+    :(GOLD_WHY.cachedRefused?'وفي نسخة محفوظة على جهازك من غير وقت مسجل، فمش بنعرضها لأننا مش عارفين عمرها'
+    :'ولا نسخة محفوظة نعتمد عليها، فمش بنعرض حاجة');
+  return 'الشموع مش مرسومة دلوقتي. '+seen+'، '+why+'.';
 }
 /* the site's "now" for a valuation: live spot x live USD, never a candle close */
 const nowGram=()=>g21();
@@ -562,7 +573,9 @@ function wiRun(){
   /* the empty state is deliberate: the calculator opens with no amount and no date, and each one
      says which of the two it still needs instead of printing a zero or a divide-by-zero */
   if(hint)hint.textContent=date?('تاريخ الشراء: '+AR(date)):'اختار تاريخ من الأزرار السريعة أو من التقويم.';
-  if(!GOLD().length){box.innerHTML='<div class="small">بانتظار بيانات الشموع...</div>';return}
+  /* no series, same sentence the chart box uses: one string, so the two can never say different things
+     about the same missing series */
+  if(!GOLD().length){box.innerHTML='<div class="small">'+noChartMsg()+'</div>';return}
   if(!date){box.innerHTML='<div class="small">اختار تاريخ الشراء الأول (زر سريع فوق، أو التقويم).</div>';return}
   const row=GOLD().find(x=>x.time>=date)||null;
   if(!row||!gm||date<gm||date>today){box.innerHTML=`<div class="small">اختار تاريخ بين ${gm?AR(gm):''} والنهاردة.</div>`;return}
