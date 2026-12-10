@@ -336,6 +336,11 @@ function fileAgeText(){
   const age=h>=1?`عمره ${Math.round(h)} ساعة`:`عمره ${Math.max(1,Math.round(h*60))} دقيقة`;
   return ` (${age}، آخر تحديث ${S.fileAt.toLocaleString('ar-EG')})`;
 }
+// Use the visitor's browser timezone; UTC-only renderers use Cairo as the default.
+function dashboardClockTimeZone(){
+  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return !zone||/^(?:Etc\/)?(?:UTC|GMT|UCT|Universal|Zulu|GMT[+-]?0)$/i.test(zone)?'Africa/Cairo':zone;
+}
 function setStatus(ok,msg){$('dot').className='dot '+(ok?'live':'err');$('st').textContent=msg}
 async function refresh(which){
   const jobs=[];if(which!=='usd')jobs.push(loadGold());if(which!=='gold')jobs.push(loadUsd());
@@ -343,7 +348,7 @@ async function refresh(which){
   if(S.oz==null||S.usd==null)await loadLatest();
   const anyFile=S.src.oz==='file'||S.src.usd==='file';
   /* when any number comes from the saved file, its age is the message that matters, even if live also failed */
-  const msg=anyFile?('جزء من الأرقام من ملف محفوظ'+fileAgeText()):(bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':'مباشر | '+new Date().toLocaleTimeString('ar-EG'));
+  const msg=anyFile?('جزء من الأرقام من ملف محفوظ'+fileAgeText()):(bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':'مباشر | '+new Date().toLocaleTimeString('ar-EG',{timeZone:dashboardClockTimeZone()}));
   setStatus(!bad&&!anyFile,msg);
   /* The sentences are about live numbers, so they are recomputed every time the live side moves.
      Computing them only once left the 30-day sentences missing for the whole session whenever a
