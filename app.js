@@ -17,11 +17,17 @@ const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
 /* ---------- live ---------- */
 async function loadGold(){const d=await j('https://api.gold-api.com/price/XAU',8000);const p=Number(d&&d.price);if(!Number.isFinite(p)||p<=0)throw new Error('bad');S.prevOz=S.oz;S.oz=p;S.ozAt=d.updatedAt?new Date(d.updatedAt):null;S.src.oz='live'}
 async function loadUsd(){const d=await j('https://open.er-api.com/v6/latest/USD',8000);const v=Number(d&&d.rates&&d.rates.EGP);if(d.result!=='success'||!Number.isFinite(v)||v<=0)throw new Error('bad');S.prevUsd=S.usd;S.usd=v;S.usdAt=d.time_last_update_unix?new Date(d.time_last_update_unix*1000):null;S.src.usd='live'}
-/* fallback: latest.json written by the GitHub Actions cron, same origin */
-async function loadLatest(){try{const d=await j('latest.json',8000);const u=Number(d&&d.usdEgp),o=Number(d&&d.xauUsd);
+/* fallback: the Cloudflare Worker snapshot first (refreshed hourly, not tied to GitHub),
+   then latest.json on the same origin as the last resort. Same field names in both. */
+async function loadLatest(){
+  let d=null;
+  try{d=await j('https://gold-latest.muhammadfayez111.workers.dev/',8000)}catch(e){}
+  if(!d){try{d=await j('latest.json',8000)}catch(e){}}
+  if(!d)return;
+  const u=Number(d&&d.usdEgp),o=Number(d&&d.xauUsd);
   S.fileAt=d&&d.generatedAt?new Date(d.generatedAt):null;
   if(S.usd==null&&Number.isFinite(u)&&u>0){S.usd=u;const t=d.usdEgpUpdatedAt||d.generatedAt;S.usdAt=t?new Date(t):null;S.src.usd='file'}
-  if(S.oz==null&&Number.isFinite(o)&&o>0){S.oz=o;S.ozAt=d.xauUpdatedAt?new Date(d.xauUpdatedAt):null;S.src.oz='file'}}catch(e){}}
+  if(S.oz==null&&Number.isFinite(o)&&o>0){S.oz=o;S.ozAt=d.xauUpdatedAt?new Date(d.xauUpdatedAt):null;S.src.oz='file'}}
 const esc=t=>String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function loadLocal(){
   LOCAL.ok=false;
