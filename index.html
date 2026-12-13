@@ -128,6 +128,20 @@ footer{margin-top:30px;text-align:center}
 .sk{color:transparent!important;-webkit-text-fill-color:transparent!important;background:linear-gradient(90deg,rgba(127,154,156,.15),rgba(127,154,156,.35),rgba(127,154,156,.15))!important;background-size:200% 100%;animation:skl 1.3s linear infinite;border-radius:10px;filter:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important}
 @keyframes skl{to{background-position:-200% 0}}
 .cmsg.sk{color:transparent}
+/* A number slot that has no number yet. Same shimmer as .sk, sized by a hidden run of digits so the
+   slot already has the shape and height of the number that will replace it: nothing jumps when it lands. */
+.sknum{display:inline-block;color:transparent!important;-webkit-text-fill-color:transparent!important;background:linear-gradient(90deg,rgba(127,154,156,.15),rgba(127,154,156,.35),rgba(127,154,156,.15))!important;background-size:200% 100%;animation:skl 1.3s linear infinite;border-radius:10px;filter:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important}
+.sknum:before{content:attr(data-sk);visibility:hidden;white-space:pre}
+/* the load states: one place, one line, one badge */
+.mfx{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0 0;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--ctl);min-height:52px}
+.mfx.warn{border-color:rgba(240,194,75,.42)}
+.mfx .mfxtxt{min-width:0}
+.mfx .mfxt{font-weight:700;font-size:.9rem;color:var(--tx);line-height:1.45}
+.mfx .mfxs{font-size:.8rem;color:var(--mu);line-height:1.45}
+.mfx .mfxt:empty,.mfx .mfxs:empty{display:none}
+.mfxb{flex:0 0 auto;display:inline-flex;align-items:center;padding:3px 11px;border-radius:99px;font-size:.75rem;font-weight:700;border:1px solid rgba(25,211,197,.45);background:rgba(25,211,197,.12);color:var(--teal);white-space:nowrap}
+.mfx.warn .mfxb{border-color:rgba(240,194,75,.5);background:rgba(240,194,75,.13);color:var(--gold)}
+.mfxb[hidden]{display:none}
 .wi{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;align-items:end}
 .wi label{display:block;font-size:.8rem;color:var(--mu);margin-bottom:4px}
 .wi input{width:100%;direction:ltr;text-align:center}
@@ -165,11 +179,16 @@ footer{margin-top:30px;text-align:center}
 </head>
 <body>
 <div class="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
-<div class="ticker"><div class="track" id="tk">MF INDEX<i>✦</i>NUMBERS TELL STORIES<i>✦</i>Loading prices...</div></div>
+<div class="ticker"><div class="track" id="tk">MF INDEX<i>✦</i>NUMBERS TELL STORIES<i>✦</i></div></div>
 <div class="wrap">
   <div class="top">
-    <div class="status"><span class="dot" id="dot"></span><span id="st">جاري التحميل...</span></div>
+    <div class="status"><span class="dot" id="dot"></span><span id="st"></span></div>
     <span style="display:flex;gap:8px"><button id="th" class="toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">☀</button><button id="rf" type="button">تحديث الآن</button></span>
+  </div>
+
+  <div class="mfx" id="mfx" role="status" aria-live="polite" aria-atomic="true">
+    <div class="mfxtxt"><div class="mfxt" id="mfxt">جاري جلب الأسعار الحية...</div><div class="mfxs" id="mfxs">لحظات والأسعار هتظهر.</div></div>
+    <span class="mfxb" id="mfxb" hidden></span>
   </div>
 
   <section class="hero">
@@ -191,7 +210,7 @@ footer{margin-top:30px;text-align:center}
 
   <section class="card stage" aria-live="polite">
     <div class="lbl">أونصة الذهب XAU/USD</div>
-    <div class="bign sk" id="big">$0,000.00</div>
+    <div class="bign sknum" id="big" data-sk="00000000"></div>
     <div class="hov" id="hov">&nbsp;</div>
     <div class="chips" id="chips"></div>
     <div class="honest" id="basline"></div>
@@ -199,10 +218,10 @@ footer{margin-top:30px;text-align:center}
   </section>
 
   <div class="grid">
-    <div class="card"><h2>الدولار مقابل الجنيه (USD/EGP)</h2><div class="val teal sk" id="usd">--</div><div class="small" id="usdsub">&nbsp;</div><div class="story" id="st_usd"></div></div>
-    <div class="card"><h2>أونصة الذهب بالدولار</h2><div class="val gold sk" id="oz">--</div><div class="small" id="ozsub">&nbsp;</div><div class="story" id="st_oz"></div></div>
-    <div class="card"><h2>جرام الذهب <span id="kl">عيار 21</span> بالجنيه</h2><div class="val gold sk" id="gram">--</div><div class="small" id="gramsub">&nbsp;</div><div class="story" id="st_gram"></div></div>
-    <div class="card"><h2>الجنيه الذهب (8 جرام عيار 21)</h2><div class="val gold sk" id="pound">--</div><div class="small" id="poundsub">بدون مصنعية</div><div class="story" id="st_pound"></div></div>
+    <div class="card"><h2>الدولار مقابل الجنيه (USD/EGP)</h2><div class="val teal sknum" id="usd" data-sk="0000"></div><div class="small" id="usdsub">&nbsp;</div><div class="story" id="st_usd"></div></div>
+    <div class="card"><h2>أونصة الذهب بالدولار</h2><div class="val gold sknum" id="oz" data-sk="00000000"></div><div class="small" id="ozsub">&nbsp;</div><div class="story" id="st_oz"></div></div>
+    <div class="card"><h2>جرام الذهب <span id="kl">عيار 21</span> بالجنيه</h2><div class="val gold sknum" id="gram" data-sk="000000"></div><div class="small" id="gramsub">&nbsp;</div><div class="story" id="st_gram"></div></div>
+    <div class="card"><h2>الجنيه الذهب (8 جرام عيار 21)</h2><div class="val gold sknum" id="pound" data-sk="000000"></div><div class="small" id="poundsub">بدون مصنعية</div><div class="story" id="st_pound"></div></div>
   </div>
 
   <div class="card panel" id="loc">

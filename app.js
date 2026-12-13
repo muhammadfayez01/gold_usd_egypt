@@ -14,6 +14,63 @@ const ARDT=(ms)=>new Date(ms).toLocaleString('ar-EG',{day:'numeric',month:'long'
 const pct=(a,b)=>(b-a)/a*100;
 const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
 
+/* ---------- load states ---------- */
+/* Every number on this page is fetched fresh on each load, so the device remembers nothing between
+   visits: on a failed fetch there is no last known number to keep on screen. This keeps the last one
+   the visitor actually saw, with the moment it arrived, on the device only. Nothing leaves the browser. */
+const LAST_KEY='last:spot',LAST_MAX_MS=24*3600e3;
+/* The gold leg polls every 30s, so three minutes is six missed cycles. Tighter than that flags the
+   source's own normal lag (gold-api's updatedAt already runs about a minute behind) and would make a
+   healthy page look broken. USD updates once a day at the source, so it cannot drive a staleness call. */
+const STALE_MS=3*60*1000;
+/* a failed fetch retries on its own, backing off: 5s, 15s, then 60s for as long as it keeps failing */
+const RETRY_MS=[5000,15000,60000];
+const UI={state:'loading',lastOkAt:null,retryN:0,retryT:0,staleT:0,busy:false};
+const uiTime=ms=>new Date(ms).toLocaleTimeString('ar-EG',{timeZone:dashboardClockTimeZone()});
+function saveLast(){
+  try{if(S.oz==null||S.usd==null)return;
+    localStorage.setItem(LAST_KEY,JSON.stringify({oz:S.oz,usd:S.usd,ozAt:S.ozAt?S.ozAt.getTime():null,usdAt:S.usdAt?S.usdAt.getTime():null,at:Date.now()}))}catch(e){}
+}
+function readLast(){
+  try{const d=JSON.parse(localStorage.getItem(LAST_KEY)||'null');
+    if(!d||!(d.oz>0)||!(d.usd>0)||!d.at)return null;
+    /* a copy from a previous visit: past a day it is history, not "the last known number" */
+    if(Date.now()-d.at>LAST_MAX_MS)return null;
+    return d}catch(e){return null}
+}
+/* the one place the states are written, so the words and the instant agree whichever path got here */
+function paintState(){
+  const box=$('mfx'),bd=$('mfxb'),t=$('mfxt'),s=$('mfxs');
+  if(!box)return;
+  const when=UI.lastOkAt?uiTime(UI.lastOkAt):'';
+  let title='',sub='',badge='',warn=false;
+  if(UI.state==='loading'){title='جاري جلب الأسعار الحية...';sub='لحظات والأسعار هتظهر.'}
+  else if(UI.state==='refresh'){badge='جاري التحديث';sub=when?'آخر تحديث: '+when:''}
+  /* failed and stale share one badge and one timestamp: only the sentence changes between them */
+  else if(UI.state==='failed'){warn=true;badge='رقم قديم';title='تعذّر تحديث السعر دلوقتي';sub=when?'آخر رقم معروف من '+when+' — بنحاول تاني تلقائيًا.':''}
+  else if(UI.state==='stale'){warn=true;badge='رقم قديم';sub=when?'السعر ده من '+when+' ومش محدّث.':''}
+  else{sub=when?'آخر تحديث: '+when:''}
+  box.classList.toggle('warn',warn);
+  bd.hidden=!badge;bd.textContent=badge;
+  t.textContent=title;s.textContent=sub;
+}
+function setState(n){if(n===UI.state)return;UI.state=n;paintState()}
+/* the number on screen is as fresh as the reading behind it, not as fresh as our last attempt */
+function freshEnough(){const t=S.ozAt?S.ozAt.getTime():UI.lastOkAt;return !!t&&Date.now()-t<=STALE_MS}
+function armStale(){clearTimeout(UI.staleT);UI.staleT=setTimeout(checkStale,STALE_MS)}
+function checkStale(){
+  if(UI.state==='loading'||UI.state==='failed')return;
+  /* a poll still in flight is not staleness, and dropping the timer here would stop watching for it */
+  if(UI.state==='refresh'){armStale();return}
+  if(freshEnough()){if(UI.state==='stale')setState('ready');armStale();return}
+  setState('stale')
+}
+function armRetry(){
+  clearTimeout(UI.retryT);
+  const wait=RETRY_MS[Math.min(UI.retryN,RETRY_MS.length-1)];
+  UI.retryT=setTimeout(()=>{UI.retryN++;if(UI.busy){armRetry();return}refresh()},wait)
+}
+
 /* ---------- live ---------- */
 async function loadGold(){const d=await j('https://api.gold-api.com/price/XAU',8000);const p=Number(d&&d.price);if(!Number.isFinite(p)||p<=0)throw new Error('bad');S.prevOz=S.oz;S.oz=p;S.ozAt=d.updatedAt?new Date(d.updatedAt):null;S.src.oz='live'}
 async function loadUsd(){const d=await j('https://open.er-api.com/v6/latest/USD',8000);const v=Number(d&&d.rates&&d.rates.EGP);if(d.result!=='success'||!Number.isFinite(v)||v<=0)throw new Error('bad');S.prevUsd=S.usd;S.usd=v;S.usdAt=d.time_last_update_unix?new Date(d.time_last_update_unix*1000):null;S.src.usd='live'}
@@ -81,7 +138,7 @@ const LOCAL={ok:false,msg:'',buy:null,sell:null,glob:null,at:null,sellers:[],ser
 const useLocal=()=>LOCAL.ok&&S.pm==='local';
 function gramPrice(k){if(!S.oz||!S.usd)return null;if(useLocal())return LOCAL.buy*k/21;return S.oz/OZ_G*S.usd*(k/24)}
 const shown={};
-function setNum(id,v,d,pre=''){const el=$(id);if(v==null){return}el.classList.remove('sk');
+function setNum(id,v,d,pre=''){const el=$(id);if(v==null){return}el.classList.remove('sk','sknum');
   const from=shown[id]??v;shown[id]=v;if(from===v||matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=pre+fmt(v,d);return}
   const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);el.textContent=pre+fmt(from+(v-from)*e,d);if(p<1)requestAnimationFrame(f)})(t0)}
 function arrow(c,p){if(p==null||c===p)return '';return c>p?'<span class="up">▲</span> ':'<span class="down">▼</span> '}
@@ -313,13 +370,15 @@ function render(){
   const localAge=useLocal()&&LOCAL.stale?` · مسجّل ${LOCAL.at.toLocaleTimeString('ar-EG')}`:'';
   $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)'+localAge:'عالمي محسوب'):'';
   const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
-  $('tb').innerHTML=KARATS.map(k=>`<tr><td>عيار ${k}</td><td class="n">${fmt(gramPrice(k),0)}</td></tr>`).join('');
+  $('tb').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<tr><td>عيار ${k}</td><td class="n">${p==null?'<span class="sknum" data-sk="000,000"></span>':fmt(p,0)}</td></tr>`}).join('');
   /* the calculators start empty: nothing is computed until the visitor types a number */
   const gIn=+$('g').value||0,dIn=+$('d').value||0;
   $('gres').textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
   $('dres').textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
   $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
-  const tk=`MF INDEX<i>✦</i>XAU/USD $${fmt(S.oz)}<i>✦</i>USD/EGP ${fmt(S.usd)}<i>✦</i>21K GRAM EGP ${fmt(gramPrice(21),0)}<i>✦</i>NUMBERS TELL STORIES<i>✦</i>`;
+  /* the ticker says a number only once it exists: a missing one is not "--", it is simply not said yet */
+  const tparts=[];if(S.oz!=null)tparts.push('XAU/USD $'+fmt(S.oz));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
+  const tk='MF INDEX<i>✦</i>'+tparts.map(p=>p+'<i>✦</i>').join('')+'NUMBERS TELL STORIES<i>✦</i>';
   $('tk').innerHTML=tk+tk;
   if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
@@ -343,19 +402,53 @@ function dashboardClockTimeZone(){
 }
 function setStatus(ok,msg){$('dot').className='dot '+(ok?'live':'err');$('st').textContent=msg}
 async function refresh(which){
-  const jobs=[];if(which!=='usd')jobs.push(loadGold());if(which!=='gold')jobs.push(loadUsd());
-  const res=await Promise.allSettled(jobs);const bad=res.filter(r=>r.status==='rejected').length;
+  if(UI.busy)return;UI.busy=true;
+  try{
+  /* numbers already on screen and a normal poll in flight: refreshing. A failed or stale stretch keeps
+     its sentence and badge while it retries, because the sentence already says it is retrying and a
+     badge blinking on every attempt would read as the page breaking twice. */
+  if(UI.state==='ready')setState('refresh');
+  let goldBad=false,usdBad=false;
+  const jobs=[];
+  if(which!=='usd')jobs.push(loadGold().catch(e=>{goldBad=true;throw e}));
+  if(which!=='gold')jobs.push(loadUsd().catch(e=>{usdBad=true;throw e}));
+  await Promise.allSettled(jobs);
+  const bad=goldBad||usdBad;
   if(S.oz==null||S.usd==null)await loadLatest();
   const anyFile=S.src.oz==='file'||S.src.usd==='file';
-  /* when any number comes from the saved file, its age is the message that matters, even if live also failed */
-  const msg=anyFile?('جزء من الأرقام من ملف محفوظ'+fileAgeText()):(bad?'تعذر التحديث من المصدر — معروض آخر قيمة محفوظة مع وقتها':'مباشر | '+new Date().toLocaleTimeString('ar-EG',{timeZone:dashboardClockTimeZone()}));
-  setStatus(!bad&&!anyFile,msg);
+  /* the strip in the top bar keeps only what the state line does not say: where the numbers came from */
+  setStatus(!bad&&!anyFile,anyFile?('جزء من الأرقام من ملف محفوظ'+fileAgeText()):'');
   /* The sentences are about live numbers, so they are recomputed every time the live side moves.
      Computing them only once left the 30-day sentences missing for the whole session whenever a
      price response landed after the candle histories. */
   recomputeStories();
   render();
   syncChartLast();
+  /* the price line failing is the state the visitor needs. A USD leg failing on its own leaves the
+     headline number live and correct, so it does not take the page over. */
+  if(goldBad||S.oz==null||S.usd==null){
+    if(UI.lastOkAt==null){
+      /* nothing fetched yet this visit: the number the visitor last saw is the honest thing to show */
+      const l=readLast();
+      if((S.oz==null||S.usd==null)&&l){
+        S.oz=S.oz??l.oz;S.usd=S.usd??l.usd;
+        S.ozAt=S.ozAt??(l.ozAt?new Date(l.ozAt):null);S.usdAt=S.usdAt??(l.usdAt?new Date(l.usdAt):null);
+        UI.lastOkAt=l.at;
+      }
+      if(UI.lastOkAt==null&&S.fileAt)UI.lastOkAt=S.fileAt.getTime();
+      render();
+    }
+    clearTimeout(UI.staleT);
+    setState('failed');
+    armRetry();
+  }else{
+    UI.retryN=0;clearTimeout(UI.retryT);
+    UI.lastOkAt=Date.now();
+    saveLast();
+    setState(freshEnough()?'ready':'stale');
+    armStale();
+  }
+  }finally{UI.busy=false}
 }
 
 /* ---------- chart ---------- */
@@ -678,7 +771,7 @@ $('th').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme()};
 $('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render();wiRun()}};
 $('pm').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){S.pm=m;render()}};
 $('g').oninput=$('d').oninput=render;
-$('rf').onclick=()=>refresh();
+$('rf').onclick=()=>{UI.retryN=0;refresh()};
 $('asset').onclick=e=>{const a=e.target.dataset.a;if(a){S.asset=a;drawChart()}};
 $('tf').onclick=e=>{const t=e.target.dataset.t;if(t){S.tf=t;drawChart()}};
 $('cr').onclick=e=>{const r=e.target.dataset.r;if(r!=null){S.cr=+r;drawChart()}};
@@ -687,10 +780,14 @@ $('widate').onchange=()=>{[...$('wiq').children].forEach(x=>x.classList.remove('
 $('wiq').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;
   $('widate').value=dstr(Date.now()-+b.dataset.d*864e5);
   [...$('wiq').children].forEach(x=>x.classList.toggle('on',x===b));wiRun()};
-applyTheme();drawAl();
+applyTheme();drawAl();paintState();
 (async()=>{
   render();
-  refresh().then(()=>{loadLocal().then(render);setInterval(()=>refresh('gold'),30000);setInterval(()=>refresh('usd'),300000);setInterval(()=>loadLocal().then(render),300000)});
+  refresh().then(()=>{loadLocal().then(render);
+    /* while a fetch is failing the backoff owns the retries: the fixed ticks would only hammer the source */
+    setInterval(()=>{if(UI.state!=='failed')refresh('gold')},30000);
+    setInterval(()=>{if(UI.state!=='failed')refresh('usd')},300000);
+    setInterval(()=>loadLocal().then(render),300000)});
   /* while drawing a cached copy: retry the Spot series on the five-minute tick and when the tab comes back */
   setInterval(()=>{healTick()},300000);
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){healNext=0;healTick()}});
