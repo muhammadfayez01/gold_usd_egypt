@@ -54,11 +54,11 @@ function paintState(){
   const when=S.ozAt?uiTime(S.ozAt.getTime()):(UI.lastOkAt?uiTime(UI.lastOkAt):'');
   let title='',sub='',badge='',warn=false;
   if(UI.state==='loading'){title='جاري جلب الأسعار الحية...';sub='لحظات والأسعار هتظهر.'}
-  else if(UI.state==='refresh'){badge='جاري التحديث';sub=when?'آخر تحديث: '+when:''}
+  else if(UI.state==='refresh'){badge='جاري التحديث';sub=when?'آخر تحديث: '+when+' · بتوقيت القاهرة':''}
   /* failed and stale share one badge and one timestamp: only the sentence changes between them */
   else if(UI.state==='failed'){warn=true;badge='رقم قديم';title='تعذّر تحديث السعر دلوقتي';sub=when?'آخر رقم معروف من '+when+' — بنحاول تاني تلقائيًا.':''}
   else if(UI.state==='stale'){warn=true;badge='رقم قديم';sub=when?'السعر ده من '+when+' ومش محدّث.':''}
-  else{sub=when?'آخر تحديث: '+when:''}
+  else{sub=when?'آخر تحديث: '+when+' · بتوقيت القاهرة':''}
   box.classList.toggle('warn',warn);
   bd.hidden=!badge;bd.textContent=badge;
   t.textContent=title;s.textContent=sub;
