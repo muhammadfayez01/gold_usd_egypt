@@ -11,6 +11,13 @@ async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()
 const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 /* a moment, to the minute, in Cairo time: used wherever the page says when a reading was taken */
 const ARDT=(ms)=>new Date(ms).toLocaleString('ar-EG',{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
+/* One clock for the whole page. Every reading here is a Cairo reading, so a time of day is Cairo time
+   wherever it is printed. Before this, the header clock used the Cairo fallback while the ounce card and
+   the local-market stamps used the device zone: on a device set to UTC the page showed two clocks two
+   hours apart, and the same reading appeared in two different times. */
+const CLOCK_TZ='Africa/Cairo';
+const clockTime=ms=>new Date(ms).toLocaleTimeString('ar-EG',{timeZone:CLOCK_TZ});
+const clockStamp=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:CLOCK_TZ});
 const pct=(a,b)=>(b-a)/a*100;
 const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
 
@@ -26,7 +33,7 @@ const STALE_MS=3*60*1000;
 /* a failed fetch retries on its own, backing off: 5s, 15s, then 60s for as long as it keeps failing */
 const RETRY_MS=[5000,15000,60000];
 const UI={state:'loading',lastOkAt:null,retryN:0,retryT:0,staleT:0,busy:false};
-const uiTime=ms=>new Date(ms).toLocaleTimeString('ar-EG',{timeZone:dashboardClockTimeZone()});
+const uiTime=clockTime;
 function saveLast(){
   try{if(S.oz==null||S.usd==null)return;
     localStorage.setItem(LAST_KEY,JSON.stringify({oz:S.oz,usd:S.usd,ozAt:S.ozAt?S.ozAt.getTime():null,usdAt:S.usdAt?S.usdAt.getTime():null,at:Date.now()}))}catch(e){}
@@ -42,7 +49,9 @@ function readLast(){
 function paintState(){
   const box=$('mfx'),bd=$('mfxb'),t=$('mfxt'),s=$('mfxs');
   if(!box)return;
-  const when=UI.lastOkAt?uiTime(UI.lastOkAt):'';
+  /* the instant the price was read, not the instant our fetch landed: the ounce card prints the same
+     one, and two clocks a few seconds apart still read as broken */
+  const when=S.ozAt?uiTime(S.ozAt.getTime()):(UI.lastOkAt?uiTime(UI.lastOkAt):'');
   let title='',sub='',badge='',warn=false;
   if(UI.state==='loading'){title='جاري جلب الأسعار الحية...';sub='لحظات والأسعار هتظهر.'}
   else if(UI.state==='refresh'){badge='جاري التحديث';sub=when?'آخر تحديث: '+when:''}
@@ -98,7 +107,8 @@ async function loadLocal(){
     if(!(buy>0&&sell>0&&glob>0)||isNaN(at))throw new Error('bad data');
     /* staleness is shown, not hidden: the last known local price is still the most useful number */
     const ageH=(Date.now()-at)/3600000;
-    LOCAL.stale=ageH>3||!!(a.freshness&&a.freshness.stale);
+    /* an hour without a new local reading is the point where the price stops being "now" for a visitor */
+    LOCAL.stale=ageH>1||!!(a.freshness&&a.freshness.stale);
     if(Math.abs(buy/glob-1)>0.15||Math.abs(sell/glob-1)>0.15){LOCAL.msg='الأرقام المحلية بعيدة جداً عن العالمي ومش مقبولة';throw new Error('outlier')}
     if(S.oz&&S.usd&&Math.abs(glob/g21()-1)>0.03){LOCAL.msg='السعر العالمي عند المصدر مش متطابق مع حسابنا';throw new Error('mismatch')}
     LOCAL.buy=buy;LOCAL.sell=sell;LOCAL.glob=glob;LOCAL.at=at;
@@ -122,7 +132,7 @@ function renderLocal(){
   const gb=pct(LOCAL.glob,LOCAL.buy),gs=pct(LOCAL.glob,LOCAL.sell);
   const ageH=(Date.now()-LOCAL.at)/3600000;
   const ageTxt=ageH>=1.5?`منذ ${Math.round(ageH)} ساعة`:`منذ ${Math.max(1,Math.round(ageH*60))} دقيقة`;
-  const staleWarn=LOCAL.stale?`<div class="honest" style="color:var(--gold);margin:0 0 8px"><b>السعر المحلي قديم:</b> آخر تسجيل ${LOCAL.at.toLocaleString('ar-EG')} (${ageTxt}). معروض لأنه آخر رقم معروف، وممكن يكون اتحرك من ساعتها.</div>`:'';
+  const staleWarn=LOCAL.stale?`<div class="honest" style="color:var(--gold);margin:0 0 8px"><b>السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث.</b></div>`:'';
   const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
   b.innerHTML=staleWarn+`<div class="res">
    <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
@@ -130,7 +140,7 @@ function renderLocal(){
    <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(LOCAL.glob,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
    <div class="story big2" style="text-align:right;margin-top:12px">${esc(gapStory())}</div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
-  src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${LOCAL.at.toLocaleString('ar-EG')} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
+  src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
   $('pmnote').textContent=useLocal()?'الجرام والجنيه الذهب بيتحسبوا على أحسن سعر شراء عند التجار (دليلك) لعيار 21، وباقي العيارات بنسبة العيار إلى 21 (افتراض، مش سعر مسجل لكل عيار).':'الأسعار المعروضة: عالمي محسوب (مرجعي، بدون فرق السوق ولا مصنعية).';
 }
 const g21=()=>S.oz&&S.usd?S.oz/OZ_G*S.usd*21/24:null;
@@ -361,13 +371,13 @@ function recomputeStories(){buildGoldSeries();if(S.gold&&S.gold.length>35&&S.fx&
 let ST={};
 function render(){
   setNum('usd',S.usd,2);
-  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':'سعر الدولار اليومي — آخر تحديث للمصدر: '),S.usdAt.toLocaleString('ar-EG')]:null);
+  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':'سعر الدولار اليومي — آخر تحديث للمصدر: '),clockStamp(S.usdAt.getTime())]:null);
   setNum('oz',S.oz,2,'$');
   if(!hovering)setNum('big',S.oz,2,'$');
-  subLine('ozsub',S.ozAt?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(S.oz*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),S.ozAt.toLocaleTimeString('ar-EG')]:null);
+  subLine('ozsub',S.ozAt?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(S.oz*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),uiTime(S.ozAt.getTime())]:null);
   $('kl').textContent='عيار '+S.k;
   const g=gramPrice(S.k);setNum('gram',g,0);
-  const localAge=useLocal()&&LOCAL.stale?` · مسجّل ${LOCAL.at.toLocaleTimeString('ar-EG')}`:'';
+  const localAge=useLocal()&&LOCAL.stale?` · السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث` :'';
   $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)'+localAge:'عالمي محسوب'):'';
   const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
   $('tb').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<tr><td>عيار ${k}</td><td class="n">${p==null?'<span class="sknum" data-sk="000,000"></span>':fmt(p,0)}</td></tr>`}).join('');
@@ -393,13 +403,11 @@ function fileAgeText(){
   if(!S.fileAt||isNaN(S.fileAt))return '';
   const h=(Date.now()-S.fileAt.getTime())/3600000;
   const age=h>=1?`عمره ${Math.round(h)} ساعة`:`عمره ${Math.max(1,Math.round(h*60))} دقيقة`;
-  return ` (${age}، آخر تحديث ${S.fileAt.toLocaleString('ar-EG')})`;
+  return ` (${age}، آخر تحديث ${clockStamp(S.fileAt.getTime())})`;
 }
-// Use the visitor's browser timezone; UTC-only renderers use Cairo as the default.
-function dashboardClockTimeZone(){
-  const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return !zone||/^(?:Etc\/)?(?:UTC|GMT|UCT|Universal|Zulu|GMT[+-]?0)$/i.test(zone)?'Africa/Cairo':zone;
-}
+// The dashboard's clock is Cairo, on every device: it is what keeps the header and the ounce card reading
+// the same time, and the prices on this page are Cairo prices.
+function dashboardClockTimeZone(){return CLOCK_TZ}
 function setStatus(ok,msg){$('dot').className='dot '+(ok?'live':'err');$('st').textContent=msg}
 async function refresh(which){
   if(UI.busy)return;UI.busy=true;
