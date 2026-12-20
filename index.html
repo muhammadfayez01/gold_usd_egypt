@@ -9,7 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="الذهب والدولار">
+<meta name="apple-mobile-web-app-title" content="MF Index">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-v2-192.png">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-v2-512.png">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -175,6 +175,31 @@ footer{margin-top:30px;text-align:center}
 [data-theme=light] .ring text,[data-theme=light] .tag{text-shadow:none}
 .pt{font-size:.62rem;font-weight:700;opacity:.75;border:1px solid currentColor;border-radius:6px;padding:0 4px;margin-right:3px;vertical-align:middle}
     #ptgold:empty{display:none}
+
+/* ---------- محوّل العملات ---------- */
+.gcur{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
+.gcur button{padding:4px 12px;font-size:.84rem;font-weight:700}
+.gcur button.on{background:linear-gradient(135deg,var(--gold),#c99a2a);color:#1b1300;border-color:var(--gold)}
+.gcur button small{font-weight:700;opacity:.55;margin-right:5px;font-size:.7rem;letter-spacing:.03em}
+.gcur button.on small{opacity:.8}
+.gconv{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:end;margin:12px 0 8px}
+.gconv .gb{min-width:0}
+.gconv label{display:block;font-size:.8rem;color:var(--mu);margin-bottom:4px}
+.gconv input{width:100%;direction:ltr;text-align:center;font-size:1.05rem;font-weight:700;font-variant-numeric:tabular-nums}
+.gsw{color:var(--teal);font-size:1.15rem;line-height:1;padding-bottom:11px;text-align:center;user-select:none}
+.grate{font-size:.88rem;color:var(--tx);opacity:.9;margin:0 0 2px;font-variant-numeric:tabular-nums}
+.grate b{color:var(--teal);font-weight:700}
+.grate .gr{display:inline-block;white-space:nowrap}
+.grate .gdot{color:var(--mu);margin:0 7px}
+.gtbl{margin-top:12px}
+.gtbl .gcode{direction:ltr;color:var(--mu);font-size:.74rem;font-weight:700;margin-right:6px;letter-spacing:.03em}
+.gtbl .gmu{color:var(--mu)}
+@media (max-width:600px){
+ .gconv{grid-template-columns:1fr;gap:4px}
+ .gsw{padding:0;margin:0 auto;transform:rotate(90deg)}
+ .grate .gr{display:block}
+ .grate .gdot{display:none}
+}
 </style>
 </head>
 <body>
@@ -230,6 +255,21 @@ footer{margin-top:30px;text-align:center}
     <div class="honest" id="locsrc"></div>
   </div>
 
+  <div class="card panel" id="gulf">
+    <h2>تحويل العملات للجنيه المصري</h2>
+    <div class="gcur" id="gcur" aria-label="اختار العملة"></div>
+    <div class="gconv">
+      <div class="gb"><label for="gamt" id="gamtl">المبلغ (درهم إماراتي)</label><input id="gamt" type="number" min="0" inputmode="decimal" placeholder="0"></div>
+      <div class="gsw" aria-hidden="true">⇄</div>
+      <div class="gb"><label for="gamtEgp">المبلغ (جنيه مصري)</label><input id="gamtEgp" type="number" min="0" inputmode="decimal" placeholder="0"></div>
+    </div>
+    <div class="grate" id="grate">&nbsp;</div>
+    <div class="note" id="gbank">دي <b>أسعار سوق</b> من مزوّد البيانات، مش سعر البنك المركزي المصري المنشور. مكتب الصرافة أو شركة التحويل بيحسبوا بسعرهم هم، فالمبلغ اللي هيوصلك ممكن يقل عن الرقم اللي فوق.</div>
+    <table class="gtbl"><thead><tr><th>العملة</th><th>السعر بالجنيه</th><th class="gchg" id="gchgh">التغير</th></tr></thead><tbody id="gtb"></tbody></table>
+    <div class="honest" id="gsrcline"></div>
+    <div class="honest" id="gchgnote">التغير محسوب عن آخر قراءة محفوظة على جهازك من يوم سابق، وبيظهر بعد أول يوم. مش نصيحة استثمارية.</div>
+  </div>
+
   <div class="card panel">
     <div class="chead">
       <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt" id="ptgold"></small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
@@ -273,11 +313,14 @@ footer{margin-top:30px;text-align:center}
     <div class="note" id="pmnote"></div>
     <div class="honest" id="knote"></div>
   </div>
-  </div>
 
-  <div class="two">
-    <div class="card"><h2>حاسبة الذهب</h2><div class="row"><input id="g" type="number" min="0" inputmode="decimal" placeholder="0" value="" aria-label="عدد الجرامات"><label>جرام (العيار المختار) =</label></div><div class="big" id="gres">--</div><div class="note">بدون مصنعية ولا دمغة.</div></div>
-    <div class="card"><h2>حاسبة الدولار</h2><div class="row"><input id="d" type="number" min="0" inputmode="decimal" placeholder="0" value="" aria-label="المبلغ بالدولار"><label>دولار =</label></div><div class="big" id="dres">--</div></div>
+  <div class="card panel" id="gcalc">
+    <h2>حاسبة الذهب</h2>
+    <div class="wi">
+      <div><label for="g">الجرامات (بالعيار المختار)</label><input id="g" type="number" min="0" inputmode="decimal" placeholder="0" aria-label="عدد الجرامات" style="max-width:200px"></div>
+      <div><label>القيمة بالجنيه</label><div class="big" id="gres">--</div></div>
+    </div>
+    <div class="note">بدون مصنعية ولا دمغة.</div>
   </div>
 
   <div class="card panel"><h2>أسعار الجرام لكل العيارات</h2>
@@ -299,12 +342,13 @@ footer{margin-top:30px;text-align:center}
 <text class="mf" x="98" y="112" text-anchor="middle" style="font-size:42px">MF</text>
     </svg>
     <div class="credit" dir="ltr">Created by<b>Mohamed Fayez</b></div>
-    <p class="legal">الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مصادر البيانات: أونصة الذهب اللحظية gold-api.com، والدولار اللحظي <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>، والدولار اليومي Frankfurter من بيانات البنك المركزي المصري (CBE). شموع الذهب = Spot الذهب الحقيقي XAU/USD من xaus.com (يومية، الافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX). لو المصدر مش متاح، الصفحة بتقول إن الرسم مش متاح وبتذكر وقت آخر قراءة عندنا، ومش بترسم نسخة قديمة كأنها حديثة. جرام 21 العالمي = محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24)، وشموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي، وده حسابنا إحنا مش سعر رسمي من البنك. سعر السوق المحلي من دليلك (getdaleelak.com) سعر تجار للجرام بدون مصنعية ولا دمغة. مش نصيحة استثمارية.</p>
+    <p class="legal">الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مصادر البيانات: أونصة الذهب اللحظية gold-api.com، والدولار اللحظي <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a>، والدولار اليومي Frankfurter من بيانات البنك المركزي المصري (CBE). شموع الذهب = Spot الذهب الحقيقي XAU/USD من xaus.com (يومية، الافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX). لو المصدر مش متاح، الصفحة بتقول إن الرسم مش متاح وبتذكر وقت آخر قراءة عندنا، ومش بترسم نسخة قديمة كأنها حديثة. جرام 21 العالمي = محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24)، وشموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي، وده حسابنا إحنا مش سعر رسمي من البنك. سعر السوق المحلي من دليلك (getdaleelak.com) سعر تجار للجرام بدون مصنعية ولا دمغة. أسعار العملات في المحوّل محوّلة للجنيه من نفس مصدر الدولار (ExchangeRate-API)، ودي أسعار سوق مش سعر البنك المركزي المصري المنشور. مش نصيحة استثمارية.</p>
   </footer>
 </div>
 
 <script src="lwc.js"></script>
 <script src="app.js"></script>
+<script src="gulf.js"></script>
 <script src="sw-reg.js"></script>
 </body>
 </html>

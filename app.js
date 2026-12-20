@@ -82,7 +82,9 @@ function armRetry(){
 
 /* ---------- live ---------- */
 async function loadGold(){const d=await j('https://api.gold-api.com/price/XAU',8000);const p=Number(d&&d.price);if(!Number.isFinite(p)||p<=0)throw new Error('bad');S.prevOz=S.oz;S.oz=p;S.ozAt=d.updatedAt?new Date(d.updatedAt):null;S.src.oz='live'}
-async function loadUsd(){const d=await j('https://open.er-api.com/v6/latest/USD',8000);const v=Number(d&&d.rates&&d.rates.EGP);if(d.result!=='success'||!Number.isFinite(v)||v<=0)throw new Error('bad');S.prevUsd=S.usd;S.usd=v;S.usdAt=d.time_last_update_unix?new Date(d.time_last_update_unix*1000):null;S.src.usd='live'}
+async function loadUsd(){const d=await j('https://open.er-api.com/v6/latest/USD',8000);const v=Number(d&&d.rates&&d.rates.EGP);if(d.result!=='success'||!Number.isFinite(v)||v<=0)throw new Error('bad');S.prevUsd=S.usd;S.usd=v;S.usdAt=d.time_last_update_unix?new Date(d.time_last_update_unix*1000):null;S.src.usd='live';
+/* the Gulf block reads its rates out of this same response, so the page carries one FX source and one clock */
+if(window.GULF)GULF.take(d.rates)}
 /* fallback: the Cloudflare Worker snapshot first (refreshed hourly, not tied to GitHub),
    then latest.json on the same origin as the last resort. Same field names in both. */
 async function loadLatest(){
@@ -382,9 +384,10 @@ function render(){
   const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
   $('tb').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<tr><td>عيار ${k}</td><td class="n">${p==null?'<span class="sknum" data-sk="000,000"></span>':fmt(p,0)}</td></tr>`}).join('');
   /* the calculators start empty: nothing is computed until the visitor types a number */
-  const gIn=+$('g').value||0,dIn=+$('d').value||0;
+  /* the dollar calculator card is gone: its input became the dollar chip in the converter above */
+  const gIn=+$('g').value||0,dEl=$('d'),dIn=dEl?+dEl.value||0:0;
   $('gres').textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
-  $('dres').textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
+  const dresEl=$('dres');if(dresEl)dresEl.textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
   $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
   /* the ticker says a number only once it exists: a missing one is not "--", it is simply not said yet */
   const tparts=[];if(S.oz!=null)tparts.push('XAU/USD $'+fmt(S.oz));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
@@ -398,6 +401,7 @@ function render(){
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
   renderLocal();checkAlerts();
+  if(window.GULF)GULF.render();
 }
 function fileAgeText(){
   if(!S.fileAt||isNaN(S.fileAt))return '';
@@ -422,6 +426,7 @@ async function refresh(which){
   if(which!=='gold')jobs.push(loadUsd().catch(e=>{usdBad=true;throw e}));
   await Promise.allSettled(jobs);
   const bad=goldBad||usdBad;
+  if(window.GULF)GULF.mark(usdBad);
   if(S.oz==null||S.usd==null)await loadLatest();
   const anyFile=S.src.oz==='file'||S.src.usd==='file';
   /* the strip in the top bar keeps only what the state line does not say: where the numbers came from */
@@ -778,7 +783,7 @@ function applyTheme(){document.documentElement.dataset.theme=S.theme;$('th').tex
 $('th').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme()};
 $('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render();wiRun()}};
 $('pm').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){S.pm=m;render()}};
-$('g').oninput=$('d').oninput=render;
+$('g').oninput=render;if($('d'))$('d').oninput=render;
 $('rf').onclick=()=>{UI.retryN=0;refresh()};
 $('asset').onclick=e=>{const a=e.target.dataset.a;if(a){S.asset=a;drawChart()}};
 $('tf').onclick=e=>{const t=e.target.dataset.t;if(t){S.tf=t;drawChart()}};
