@@ -291,7 +291,9 @@ function renderPremium(){
      says what the figure is and nothing else — both prices it is measured from are already on the page,
      and printing them here said the same two numbers a third time. */
   if(h)h.textContent='مؤشر MF';
-  if(sub)sub.textContent=p>=0?'علاوة السوق المحلي على العالمي':'فرق السوق المحلي عن العالمي';
+  /* one wording, whatever the sign: «علاوة» was the wrong word for a plain reader and a second version of
+     the line for the negative case was a second thing to keep true. */
+  if(sub)sub.textContent='فرق السوق المحلي عن العالمي';
 }
 function renderChips(){
   const mkt=marketState(),fx=fxState();
@@ -330,8 +332,14 @@ function renderChips(){
      that neither of them says is the gap between the local price and the global one, so the card now
      carries the premium, and it keeps the reading time because the number is only as fresh as its legs. */
   renderPremium();
-  const uc=[];
-  if(S.usdAt)uc.push({t:(fx.open?'آخر قراءة ':'السوق مقفول · آخر قراءة ')+readStamp(S.usdAt.getTime()),cls:fx.open?'':'state'});
+  /* The card compares two gold legs. The dollar is the conversion between them, not a leg, so the chip
+     stamps the two legs and nothing else: the dealer reading, and the global gold price's day while the
+     market is shut, or its quote time while it is open. The dollar's own time stays where the dollar is. */
+  const uc=[],legs=[];
+  if(LOCAL.ok&&LOCAL.at)legs.push('محلي '+clockTime(LOCAL.at.getTime()));
+  if(closed&&lastBarDate())legs.push('عالمي '+dayMonth(lastBarDate()));
+  else if(S.ozAt)legs.push('عالمي '+clockTime(S.ozAt.getTime()));
+  if(legs.length)uc.push({t:(closed?'مقفول · ':'')+legs.join(' · '),cls:closed?'state':''});
   const u=$('uchips');if(u)u.innerHTML=uc.map(chipHTML).join('');
   /* the gold pound is eight grams of whatever the gram card is showing, so its change comes from the
      same series as the gram chip: the dealer feed in local mode, the computed gram in global mode */
