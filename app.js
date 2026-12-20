@@ -19,8 +19,8 @@ const ARDT=(ms)=>new Date(ms).toLocaleString(NUMLOC,{day:'numeric',month:'long',
    the local-market stamps used the device zone: on a device set to UTC the page showed two clocks two
    hours apart, and the same reading appeared in two different times. */
 const CLOCK_TZ='Africa/Cairo';
-const clockTime=ms=>new Date(ms).toLocaleTimeString(NUMLOC,{timeZone:CLOCK_TZ,hour:'numeric',minute:'2-digit'});
-const clockStamp=ms=>new Date(ms).toLocaleString(NUMLOC,{timeZone:CLOCK_TZ,day:'numeric',month:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+const clockTime=ms=>{const c=cairoNow(ms);const h=c.h%12||12;return h+':'+String(c.mi).padStart(2,'0')+' '+(c.h<12?'صباحاً':'مساءً')};
+const clockStamp=ms=>{const c=cairoNow(ms);return c.d+'/'+c.mo+'/'+c.y+'، '+clockTime(ms)};
 /* ---------- market calendar ---------- */
 /* Gold and FX shut for the weekend. The rule is computed from the clock, never from a hard-coded list
    of days: closed from Saturday 00:00 Cairo to Monday 01:00 Cairo.
@@ -293,9 +293,13 @@ function renderChips(){
       hc.push({t:'<small>من '+AR(sr[0].date)+'</small>'+sgn(ch),cls:ch>=0?'up':'down'});
     }
   }else if(ST.gram30!=null)hc.push({t:'<small>30 يوم</small>'+sgn(ST.gram30),cls:ST.gram30>=0?'up':'down'});
-  /* in local mode the headline is a dealer price and carries the dealer reading; the gold market's own
-     state belongs to the ounce card, which is the instrument it describes, and is printed there */
+  /* local mode is a dealer reading, so it says when that reading was taken. Global mode is a computed
+     number, and says what it was computed from: a computed figure and a read figure are different
+     states and must not wear the same words. */
   if(useLocal())hc.push(localState());
+  else hc.push(closed&&lastBarDate()
+    ?{t:'محسوب من إغلاق '+AR(lastBarDate()),cls:'state'}
+    :{t:'محسوب من السعر الفوري',cls:'state'});
   const h=$('hchips');if(h)h.innerHTML=hc.map(chipHTML).join('');
   /* the dollar: the change, then the reading time, which the market state changes the wording of */
   const uc=[];
@@ -317,7 +321,7 @@ function renderChips(){
      move since the first of the month — each as a chip, no sentence */
   const och=[];
   if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
-  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>$'+fmt(ST.hi90,0)});
+  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small><span dir="ltr">$'+fmt(ST.hi90,0)+'</span>'});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
   /* the ounce's own reading: closed says closed with the last close, open says when the quote arrived */
   if(closed&&lastBarDate())och.push({t:'مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
