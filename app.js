@@ -371,6 +371,17 @@ function renderChips(){
   /* the ounce's own reading, stamped like every other card */
   {const u=upd(ozMs());if(u)och.push(u)}
   const ocEl=$('chips');if(ocEl)ocEl.innerHTML=och.map(chipHTML).join('');
+  /* the calculator carries the figure it is converting against, so it wears that figure's stamp: the
+     gold side's own reading while it converts gold, the FX quote's own time while it converts currency.
+     One daily FX quote means the euro and the dollar wear the same time, because it is the same quote. */
+  const gch=$('gchips');
+  if(gch){
+    let gs=null;
+    if(S.cm==='fx')gs=upd(S.usdAt?S.usdAt.getTime():null);
+    else if(useLocal())gs=localChip();
+    else gs=upd(oldest(ozMs(),S.usdAt?S.usdAt.getTime():null));
+    gch.innerHTML=gs?chipHTML(gs):'';
+  }
   /* the dealer card: which reading is on screen */
   const lc=[];
   if(LOCAL.ok&&LOCAL.at){const c=localChip();if(c)lc.push(c)}

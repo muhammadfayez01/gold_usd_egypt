@@ -9,13 +9,16 @@
 (function(){
 const CUR=[
   {c:'USD',ar:'دولار أمريكي',dec:2},
+  {c:'EUR',ar:'يورو',dec:2},
   {c:'AED',ar:'درهم إماراتي',dec:2},
   {c:'SAR',ar:'ريال سعودي',dec:2},
   {c:'QAR',ar:'ريال قطري',dec:2},
   {c:'OMR',ar:'ريال عماني',dec:3}
 ];
-/* USD per one unit of each Gulf currency, as published by the source on 2026-12-20 */
-const SEED={AED:3.6725,SAR:3.75,QAR:3.64,OMR:0.384497};
+/* units of each currency per one dollar, as published by the source on 2026-12-20. The euro is here
+   for the same reason the Gulf rates are: a first visit with the network blocked still gets a number,
+   and the note under the card says it is a seed with a date, never a quote. */
+const SEED={EUR:0.935605,AED:3.6725,SAR:3.75,QAR:3.64,OMR:0.384497};
 const SEED_AT='2026-12-20';
 const KEY='fx:cross';
 /* sel: the currency on the chips. cross: USD per unit. at: when those cross rates were read.
