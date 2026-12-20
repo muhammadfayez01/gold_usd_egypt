@@ -321,7 +321,7 @@ function renderChips(){
      move since the first of the month — each as a chip, no sentence */
   const och=[];
   if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
-  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+fmt(ST.hi90,0)+' دولار'});
+  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+fmt(ST.hi90,0)+'<span class="cur">$</span>'});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
   /* the ounce's own reading: closed says closed with the last close, open says when the quote arrived */
   if(closed&&lastBarDate())och.push({t:'مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
@@ -850,7 +850,7 @@ function changeVsPrev(d,i){const b=d&&d[i],p=d&&i>0?d[i-1]:null;if(!b)return nul
   return b.open!=null?pct(b.open,b.close):null}
 function seriesData(){
   const a=S.asset,tf=S.tf;
-  if(a==='gold')return {kind:'candle',data:aggregate(GOLD(),tf),dec:2,pre:'',unit:'دولار'};
+  if(a==='gold')return {kind:'candle',data:aggregate(GOLD(),tf),dec:2,pre:'',unit:'$'};
   if(a==='gram')return {kind:'candle',data:patchLive(aggregate(GRAM,tf),nowGram()),dec:0,pre:''};
   if(a==='usd'){if(tf==='d')return {kind:'line',data:S.fx,dec:3,pre:''};
     const f=S.fx.map(x=>({time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}));

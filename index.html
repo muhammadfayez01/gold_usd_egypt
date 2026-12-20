@@ -129,6 +129,9 @@ footer{margin-top:30px;text-align:center}
 .stage .lbl{font-size:.9rem;color:var(--mu);font-weight:600}
 .bignrow{display:flex;align-items:baseline;justify-content:center;gap:8px}
 .unit{font-size:.9rem;font-weight:700;color:var(--mu)}
+/* the sign sits after the numeral, the slot the word had: in an Arabic line that is the left of the
+   number, so it is isolated to the right-to-left run instead of attaching to the digits as a prefix */
+.cur{unicode-bidi:isolate;direction:rtl;margin-inline-start:.28em}
 .bign{font-size:clamp(3.1rem,12vw,6.6rem);font-weight:900;line-height:1.05;direction:ltr;letter-spacing:-.02em;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff2c4,var(--gold) 60%,#c99a2a);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 26px rgba(240,194,75,.35));margin:4px 0}
 [data-theme=light] .bign{background:linear-gradient(180deg,#e0a91c,#a9780a);-webkit-background-clip:text;background-clip:text;filter:none}
 .hov{min-height:1.5em;font-size:.82rem;color:var(--teal);font-weight:600}
@@ -302,7 +305,7 @@ footer{margin-top:30px;text-align:center}
   <div class="two" id="anchors">
     <section class="card stage" id="ozcard">
       <div class="lbl">أونصة الذهب XAU/USD</div>
-      <div class="bignrow"><div class="bign oz sknum" id="big" data-sk="00000000"></div><span class="unit">دولار</span></div>
+      <div class="bignrow"><div class="bign oz sknum" id="big" data-sk="00000000"></div><span class="unit">$</span></div>
       <div class="small" id="ozsub">&nbsp;</div>
       <div class="hov" id="hov">&nbsp;</div>
       <div class="chips" id="chips"></div>
