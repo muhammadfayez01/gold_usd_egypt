@@ -298,15 +298,27 @@ function renderPremium(){
 function renderChips(){
   const mkt=marketState(),fx=fxState();
   const closed=!mkt.open;
-  /* «مش محدّث» is a failure and it has to look like one: a reading that has stopped moving because the
-     market is shut is not a failure, and the chip says «مقفول» instead. The reading time rides inside
-     the chip either way, because without it a frozen number reads as a live one. */
-  const localState=()=>{
-    if(!LOCAL.at)return null;
-    const t='آخر قراءة '+readStamp(LOCAL.at.getTime());
-    if(closed)return {t:'مقفول · '+t,cls:'state'};
-    if(LOCAL.stale)return {t:'مش محدّث · '+t,cls:'state'};
-    return {t:t,cls:''};
+  /* One stamp, one wording, on every card: «آخر تحديث» and the time that card's figure is true as of.
+     The stamp is the freshness of the figure itself — the oldest input it depends on — so a derived
+     number never claims to be newer than the leg it was computed from. «مقفول» is not on the cards: the
+     banner at the top already says the market is shut and when it opens, and on the dealer card it was
+     misleading, because the dealers quoted at 9 PM while the gold market was closed. */
+  const upd=(ms,withYear)=>{
+    if(ms==null)return null;
+    const iso=dayISO(ms);
+    if(iso===dayISO(Date.now()))return {t:'آخر تحديث '+clockTime(ms),cls:''};
+    return {t:'آخر تحديث '+dayMonth(iso)+(withYear?' '+iso.slice(0,4):''),cls:''};
+  };
+  /* the global leg's own time: the last daily bar's day while the market is shut, the quote's arrival
+     while it is open. Nothing here is invented — if the page does not hold the time, the stamp is absent. */
+  const lastBarMs=()=>{const d=lastBarDate();return d?Date.parse(d+'T00:00:00+02:00'):null};
+  const ozMs=()=>closed?(lastBarMs()!=null?lastBarMs():(S.ozAt?S.ozAt.getTime():null)):(S.ozAt?S.ozAt.getTime():null);
+  const oldest=(...v)=>{const a=v.filter(x=>x!=null);return a.length?Math.min.apply(null,a):null};
+  /* a reading that has stopped moving is a failure and still has to look like one */
+  const localChip=()=>{
+    const u=upd(LOCAL.at?LOCAL.at.getTime():null,false);
+    if(!u)return null;
+    return LOCAL.stale?{t:'مش محدّث · '+u.t,cls:'state'}:u;
   };
   /* the headline: the 30-day change, then the state. The state chip carries the one fact neither the
      header nor the sources section can give: when this number was read. */
@@ -320,27 +332,20 @@ function renderChips(){
       hc.push({t:'<small>من '+AR(sr[0].date)+'</small>'+sgn(ch),cls:ch>=0?'up':'down'});
     }
   }else if(ST.gram30!=null)hc.push({t:'<small>30 يوم</small>'+sgn(ST.gram30),cls:ST.gram30>=0?'up':'down'});
-  /* local mode is a dealer reading, so it says when that reading was taken. Global mode is a computed
-     number, and says what it was computed from: a computed figure and a read figure are different
-     states and must not wear the same words. */
-  if(useLocal())hc.push(localState());
-  else hc.push(closed&&lastBarDate()
-    ?{t:'محسوب من إغلاق '+AR(lastBarDate()),cls:'state'}
-    :{t:'محسوب من السعر الفوري',cls:'state'});
+  /* the hero's own figure: the dealer reading in local mode, and in global mode the computed gram, which
+     is only as fresh as the older of the ounce and the dollar it is built from */
+  if(useLocal()){const c=localChip();if(c)hc.push(c)}
+  else {const u=upd(oldest(ozMs(),S.usdAt?S.usdAt.getTime():null),true);if(u)hc.push(u)}
   const h=$('hchips');if(h)h.innerHTML=hc.map(chipHTML).join('');
   /* the dollar card is gone: its price is in the top strip and in the converter. What that card held
      that neither of them says is the gap between the local price and the global one, so the card now
      carries the premium, and it keeps the reading time because the number is only as fresh as its legs. */
   renderPremium();
-  /* The card compares two gold legs. The dollar is the conversion between them, not a leg, so the chip
-     stamps the two legs and nothing else: the dealer reading, and the global gold price's day while the
-     market is shut, or its quote time while it is open. The dollar's own time stays where the dollar is. */
-  const uc=[],legs=[];
-  if(LOCAL.ok&&LOCAL.at)legs.push('محلي '+clockTime(LOCAL.at.getTime()));
-  if(closed&&lastBarDate())legs.push('عالمي '+dayMonth(lastBarDate()));
-  else if(S.ozAt)legs.push('عالمي '+clockTime(S.ozAt.getTime()));
-  if(legs.length)uc.push({t:(closed?'مقفول · ':'')+legs.join(' · '),cls:closed?'state':''});
-  const u=$('uchips');if(u)u.innerHTML=uc.map(chipHTML).join('');
+  /* the premium is measured from the dealer price and the global one, so its stamp is the older of the
+     two. The dollar is the conversion between them, not a leg, and its own time stays with the dollar. */
+  const uc=[];
+  {const u=upd(oldest(LOCAL.at?LOCAL.at.getTime():null,ozMs()),false);if(u)uc.push(u)}
+  const ue=$('uchips');if(ue)ue.innerHTML=uc.map(chipHTML).join('');
   /* the gold pound is eight grams of whatever the gram card is showing, so its change comes from the
      same series as the gram chip: the dealer feed in local mode, the computed gram in global mode */
   const pc=[];
@@ -358,13 +363,12 @@ function renderChips(){
   if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
   if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+fmt(ST.hi90,0)+'<span class="cur">$</span>'});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
-  /* the ounce's own reading: closed says closed with the last close, open says when the quote arrived */
-  if(closed&&lastBarDate())och.push({t:'مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
-  else if(S.ozAt)och.push({t:'آخر قراءة '+readStamp(S.ozAt.getTime()),cls:''});
+  /* the ounce's own reading, stamped like every other card */
+  {const u=upd(ozMs(),true);if(u)och.push(u)}
   const ocEl=$('chips');if(ocEl)ocEl.innerHTML=och.map(chipHTML).join('');
   /* the dealer card: which reading is on screen */
   const lc=[];
-  if(LOCAL.ok&&LOCAL.at)lc.push(localState());
+  if(LOCAL.ok&&LOCAL.at){const c=localChip();if(c)lc.push(c)}
   else if(!LOCAL.ok)lc.push({t:'سعر التجار مش متاح',cls:'state'});
   const le=$('lchips');if(le)le.innerHTML=lc.map(chipHTML).join('');
 }
