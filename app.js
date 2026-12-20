@@ -599,7 +599,11 @@ function render(){
   }
   const dEl=$('d'),dIn=dEl?+dEl.value||0:0;
   const dresEl=$('dres');if(dresEl)dresEl.textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
-  $('tabs').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}${p!=null?' <small>· '+fmt(p,0)+'</small>':''}</button>`}).join('');
+  /* the chip carries its karat and nothing else: tapping it puts the price in the big number, so the
+     price printed on every chip was the same number said five times. It stays in the accessible name. */
+  $('tabs').innerHTML=KARATS.map(k=>{const p=gramPrice(k),vis='عيار '+k;
+    const lab=p!=null?vis+' · '+fmt(p,0)+' جنيه':vis;
+    return `<button type="button" class="${k===S.k?'on':''}" data-k="${k}" aria-label="${lab}">${vis}</button>`}).join('');
   /* the ticker says a number only once it exists: a missing one is not "--", it is simply not said yet */
   const ozn=spotNow();
   const tparts=[];if(ozn!=null)tparts.push('XAU/USD '+fmt(ozn));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
