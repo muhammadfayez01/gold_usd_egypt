@@ -4,7 +4,7 @@ const OZ_G=31.1035, KARATS=[24,22,21,18];
 const KNOTE='عيار 18 و22 و24 محسوبين من عيار 21 بنسبة النقاء، سعر سوق مش أرخص محل.';
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>n==null||isNaN(n)?'--':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',cm:'gold',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
+const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',cm:'gold',gside:'f',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
 try{S.theme=localStorage.getItem('theme')||'dark'}catch(e){}
 document.documentElement.dataset.theme=S.theme;
 async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
@@ -185,21 +185,35 @@ function renderLocal(){
   const b=$('locbody'),src=$('locsrc');
   document.querySelectorAll('#pm button').forEach(x=>{x.classList.toggle('on',x.dataset.m===(useLocal()?'local':'global'));x.disabled=!LOCAL.ok&&x.dataset.m==='local'});
   if(!LOCAL.ok){
-    b.innerHTML='<div class="small" style="color:var(--gold)"><b>'+esc(LOCAL.msg||'جاري جلب سعر السوق المحلي...')+'</b>. بنعرض السعر العالمي المحسوب (مرجعي): سعر السوق في مصر غالباً أعلى بنسبة بسيطة.</div>';
-    src.innerHTML='';$('pmnote').textContent=LOCAL.msg?'الأسعار المعروضة دلوقتي: عالمي محسوب (مرجعي، بدون مصنعية).':methodLine();return}
+    b.innerHTML='<div class="small">بنعرض السعر العالمي المحسوب بدل سعر التجار.</div>';
+    if(src)src.innerHTML=LOCAL.msg?esc(LOCAL.msg)+'. سعر السوق في مصر غالباً أعلى من العالمي بنسبة بسيطة، والرقم المعروض مرجعي بدون مصنعية.':'';
+    const pn=$('pmnote');if(pn)pn.textContent=(LOCAL.msg?LOCAL.msg+'. ':'')+methodLine();return}
   const gb=pct(LOCAL.glob,LOCAL.buy),gs=pct(LOCAL.glob,LOCAL.sell);
   const ageH=(Date.now()-LOCAL.at)/3600000;
   const ageTxt=ageH>=1.5?`منذ ${Math.round(ageH)} ساعة`:`منذ ${Math.max(1,Math.round(ageH*60))} دقيقة`;
-  const staleWarn=LOCAL.stale?`<div class="honest" style="color:var(--gold);margin:0 0 8px"><b>السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث.</b></div>`:'';
   const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
-  b.innerHTML=staleWarn+`<div class="res">
+  b.innerHTML=`<div class="res">
    <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">${LOCAL.buySeller?'من '+esc(LOCAL.buySeller)+' · ':''}الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
    <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">${LOCAL.sellSeller?'عند '+esc(LOCAL.sellSeller)+' · ':''}الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
    <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(LOCAL.glob,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
-   <div class="story big2" style="text-align:right;margin-top:12px">${esc(gapStory())}</div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
-  src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
-  $('pmnote').textContent=methodLine();
+  if(src)src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
+  /* the gap figures feed the method section, which is the only place they are printed now */
+  const srG=LOCAL.series||[],gapsG=srG.map(x=>pct(x.global,x.sellLo));
+  LOCAL.gapToday=gb;
+  if(gapsG.length){LOCAL.gapAvg=gapsG.reduce((a,b)=>a+b,0)/gapsG.length;LOCAL.gapMin=Math.min(...gapsG);LOCAL.gapMax=Math.max(...gapsG)}
+  const pn=$('pmnote');if(pn)pn.textContent=methodLine();
+}
+/* gold side of the same two-box card: pounds = grams × the karat's gram price, and back. Same rule as
+   the currency side — the box being typed in is the source and is never touched by the app. */
+function goldConv(side){
+  if(side)S.gside=side;
+  const f=$('camt'),e=$('cegp');
+  if(!f||!e)return;
+  const gp=gramPrice(S.k);
+  if(!gp){f.value='';e.value='';return}
+  if(S.gside==='f'){const n=+f.value;e.value=n>0?(n*gp).toFixed(2):''}
+  else{const n=+e.value;f.value=n>0?String(+(n/gp).toFixed(3)):''}
 }
 /* the page's "now" for a world price: the live quote while the market is open, the last real close
    while it is shut. One function, so no card can be live while another one is closed. */
@@ -221,6 +235,91 @@ function setNum(id,v,d,pre=''){const el=$(id);if(v==null||!el)return;el.classLis
   const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);el.textContent=pre+fmt(from+(v-from)*e,d);if(p<1)requestAnimationFrame(f)})(t0)}
 function arrow(c,p){if(p==null||c===p)return '';return c>p?'<span class="up">▲</span> ':'<span class="down">▼</span> '}
 function arrowNode(c,p){if(p==null||c===p||!(c>p)&&!(c<p))return '';const up=c>p,sp=document.createElement('span');sp.className=up?'up':'down';sp.textContent=up?'▲ ':'▼ ';return sp}
+/* A chip is the smallest form of a fact that used to be a sentence: the change, or the state of the
+   market. Everything a chip cannot say without becoming false lives in the collapsed method section. */
+/* The method section prints live figures inside fixed sentences. One writer fills them, from the same
+   variables the cards use, so a sentence and a chip can never say different numbers. */
+const dayMonth=iso=>{if(!iso)return '—';const d=+iso.slice(8,10),m=+iso.slice(5,7);return d+' '+AR_MONTHS[m-1]};
+function renderMethod(){
+  const set=(id,v)=>{const e=$(id);if(e&&v!=null&&v!=='')e.textContent=v};
+  set('m_hi90',ST.hi90!=null?fmt(ST.hi90,0):null);
+  set('m_hi90d',dayMonth(ST.hi90t));
+  set('m_lo90',ST.lo90!=null?fmt(ST.lo90,0):null);
+  set('m_lo90d',dayMonth(ST.lo90t));
+  set('m_mtd',ST.mtd!=null?sgn(ST.mtd):null);
+  set('m_oz30',ST.g30!=null?sgn(ST.g30):null);
+  set('m_oz30b',ST.g30!=null?sgn(ST.g30):null);
+  set('m_gram30',ST.gram30!=null?sgn(ST.gram30):null);
+  set('m_usd30',ST.usd30!=null?sgn(ST.usd30):null);
+  set('m_poundD',ST.poundD!=null?(ST.poundD>=0?'+':'−')+fmt(Math.abs(ST.poundD),0):null);
+  set('m_gapToday',LOCAL.gapToday!=null?sgn(LOCAL.gapToday):null);
+  set('m_gapAvg',LOCAL.gapAvg!=null?sgn(LOCAL.gapAvg):null);
+  set('m_gapMin',LOCAL.gapMin!=null?sgn(LOCAL.gapMin):null);
+  set('m_gapMax',LOCAL.gapMax!=null?sgn(LOCAL.gapMax):null);
+  set('m_locAt',LOCAL.at?clockStamp(LOCAL.at.getTime()):null);
+}
+function chipHTML(c){return c?`<span class="chip ${c.cls||''}" dir="rtl">${c.t}</span>`:''}
+/* a reading time that is true without the year: the clock while it is today, the day and the clock
+   once it is older, because a bare "2:02" on a reading from yesterday reads as fresh */
+const dayISO=ms=>{const c=cairoNow(ms);return c.y+'-'+String(c.mo).padStart(2,'0')+'-'+String(c.d).padStart(2,'0')};
+const readStamp=ms=>{const a=dayISO(ms),b=dayISO(Date.now());return a===b?clockTime(ms):AR(a)+' '+clockTime(ms)};
+function renderChips(){
+  const mkt=marketState(),fx=fxState();
+  const closed=!mkt.open;
+  /* «مش محدّث» is a failure and it has to look like one: a reading that has stopped moving because the
+     market is shut is not a failure, and the chip says «مقفول» instead. The reading time rides inside
+     the chip either way, because without it a frozen number reads as a live one. */
+  const localState=()=>{
+    if(!LOCAL.at)return null;
+    const t='آخر قراءة '+readStamp(LOCAL.at.getTime());
+    if(closed)return {t:'مقفول · '+t,cls:'state'};
+    if(LOCAL.stale)return {t:'مش محدّث · '+t,cls:'state'};
+    return {t:t,cls:''};
+  };
+  /* the headline: the 30-day change, then the state. The state chip carries the one fact neither the
+     header nor the sources section can give: when this number was read. */
+  const hc=[];
+  /* the gram card shows a different price in each mode, so its change comes from that price's own
+     series: the dealer's daily feed in local mode, the computed gram in global mode */
+  if(useLocal()){
+    const sr=LOCAL.series;
+    if(sr.length>=5&&LOCAL.buy>0&&+sr[0].sellLo>0){
+      const base=+sr[0].sellLo,ch=pct(base,LOCAL.buy);
+      hc.push({t:'<small>من '+AR(sr[0].date)+'</small>'+sgn(ch),cls:ch>=0?'up':'down'});
+    }
+  }else if(ST.gram30!=null)hc.push({t:'<small>30 يوم</small>'+sgn(ST.gram30),cls:ST.gram30>=0?'up':'down'});
+  if(useLocal())hc.push(localState());
+  else if(closed&&lastBarDate())hc.push({t:'السوق مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
+  const h=$('hchips');if(h)h.innerHTML=hc.map(chipHTML).join('');
+  /* the dollar: the change, then the reading time, which the market state changes the wording of */
+  const uc=[];
+  if(ST.usd30!=null)uc.push({t:'<small>30 يوم</small>'+sgn(ST.usd30),cls:ST.usd30>=0?'up':'down'});
+  if(S.usdAt)uc.push({t:(fx.open?'آخر قراءة ':'السوق مقفول · آخر قراءة ')+readStamp(S.usdAt.getTime()),cls:fx.open?'':'state'});
+  const u=$('uchips');if(u)u.innerHTML=uc.map(chipHTML).join('');
+  /* the gold pound is eight grams of whatever the gram card is showing, so its change comes from the
+     same series as the gram chip: the dealer feed in local mode, the computed gram in global mode */
+  const pc=[];
+  if(useLocal()){
+    const sr=LOCAL.series;
+    if(sr.length>=5&&LOCAL.buy>0&&+sr[0].sellLo>0){
+      const d=(LOCAL.buy-+sr[0].sellLo)*8;
+      pc.push({t:'<small>من '+AR(sr[0].date)+'</small>'+(d>=0?'+':'−')+fmt(Math.abs(d),0)+' جنيه',cls:d>=0?'up':'down'});
+    }
+  }else if(ST.poundD!=null)pc.push({t:'<small>30 يوم</small>'+(ST.poundD>=0?'+':'−')+fmt(Math.abs(ST.poundD),0)+' جنيه',cls:ST.poundD>=0?'up':'down'});
+  const pe=$('pchips');if(pe)pe.innerHTML=pc.map(chipHTML).join('');
+  /* the ounce: the change chips, then the two numbers a visitor came for — the 90-day high and the
+     move since the first of the month — each as a chip, no sentence */
+  const och=[];
+  if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
+  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>$'+fmt(ST.hi90,0)});
+  if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
+  const ocEl=$('chips');if(ocEl)ocEl.innerHTML=och.map(chipHTML).join('');
+  /* the dealer card: which reading is on screen */
+  const lc=[];
+  if(LOCAL.ok&&LOCAL.at)lc.push(localState());
+  else if(!LOCAL.ok)lc.push({t:'سعر التجار مش متاح',cls:'state'});
+  const le=$('lchips');if(le)le.innerHTML=lc.map(chipHTML).join('');
+}
 function subLine(id,parts){const el=$(id);if(!el)return;el.textContent='';if(!parts)return;for(const p of parts){if(p==null||p==='')continue;el.appendChild(typeof p==='string'?document.createTextNode(p):p)}}
 
 /* ---------- daily data ---------- */
@@ -407,10 +506,12 @@ function stories(){
     if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على Spot الذهب).`;
     if(S.oz){
       const fh=pct(hi.high,end);
+      out.hi90=hi.high;out.hi90t=hi.time;out.lo90=lo.low;out.lo90t=lo.time;
       /* the 90-day window spans the source change, so the high can come from the futures leg while the
          price it is compared with is spot: the sentence says which leg the high came from */
       const hiLeg=SPOT_META.firstParty&&hi.time<SPOT_META.firstParty?'، وده سعر من عقود COMEX مش Spot':'';
       out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}${hiLeg}، و`+(mktOpen?'السعر الفوري دلوقتي أقل منه بـ ':'آخر إغلاق أقل منه بـ ')+`${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,end),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,end)),1)}%.`:'.');
+      if(ms)out.mtd=pct(ms,end);
       out.big+=` (أقل سعر في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
     }else{out.big=out.oz}
   }
@@ -424,6 +525,7 @@ function stories(){
     const lastFx=f[f.length-1].value;
     const p=pct(d30,lastFx);
     out.usd=`الدولار اليومي ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(lastFx,2)} جنيه، والاتنين من نفس السلسلة اليومية). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
+    out.usd30=p;
   }
   const nowG=nowGram();
   if(GRAM.length>35&&f.length>35&&nowG!=null&&S.usd&&out.g30!=null){
@@ -435,9 +537,11 @@ function stories(){
       const ozp=out.g30;
       const fxp=pct(fxAt(gb.time),S.usd);
       const p=pct(gb.close,nowG);
+      out.gram30=p;
       out.gram=`الجرام العالمي المحسوب (مش سعر التجار) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}.`;
       const diff=(nowG-gb.close)*8;
       out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
+      out.poundD=diff;
     }
   }
   return out;
@@ -451,20 +555,14 @@ let ST={};
 function render(){
   const mkt=marketState(),ozv=spotNow();
   setNum('usd',S.usd,2);
-  /* «لحظي» only while the market is open: a closed market has no live rate, only a last reading */
-  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':(fxState().open?'سعر الدولار اللحظي — آخر تحديث للمصدر: ':'سعر الدولار — سوق الصرف مقفول، دي آخر قراءة وصلت من المصدر، مش سعر لحظي: ')),clockStamp(S.usdAt.getTime())]:null);
   setNum('oz',ozv,2,'$');
   if(!hovering)setNum('big',ozv,2,'$');
-  subLine('ozsub',ozv?(mkt.open
-    ?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(ozv*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),uiTime(S.ozAt.getTime())]
-    :['≈ '+fmt(ozv*S.usd,0)+' جنيه | آخر إغلاق: '+ARWD(lastBarDate())]):null);
-  const ml=$('mktline');
-  if(ml)ml.innerHTML=mkt.open?'':'<b>سوق الذهب العالمي مقفول.</b> آخر إغلاق '+ARWD(lastBarDate())+' · '+nextOpenText();
+  /* the ounce in pounds: a number, not a sentence */
+  const ozEl=$('ozsub');if(ozEl)ozEl.textContent=ozv&&S.usd?'≈ '+fmt(ozv*S.usd,0)+' جنيه':'';
   $('kl').textContent='عيار '+S.k;
   const g=gramPrice(S.k);setNum('gram',g,0);
-  const localAge=useLocal()&&LOCAL.stale?` · السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث` :'';
-  $('gramsub').textContent=g?('جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق المحلي (دليلك، أحسن سعر شراء)'+(LOCAL.at?' · آخر تحديث للتجار: '+clockStamp(LOCAL.at.getTime()):''):'عالمي محسوب من الأونصة والدولار')+localAge):'';
-  const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
+  const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);
+  const ps=$('poundsub');if(ps)ps.textContent=useLocal()?'سعر التجار، بدون مصنعية':'محسوب، بدون مصنعية';
   /* the karat and its price exist in one place on the page: the chip. Tapping it changes the big
      number, and the price is readable without tapping anything. */
   const tb=$('tb');if(tb)tb.innerHTML='';
@@ -474,13 +572,16 @@ function render(){
      same result slot change meaning with the switch, so nothing is duplicated and the card cannot
      drift into two different sets of numbers. */
   const isGold=S.cm==='gold';
-  const gIn=+($('camt')&&$('camt').value)||0;
   const cmChips=$('gcur');if(cmChips)cmChips.style.display=isGold?'none':'';
+  /* One card, two boxes, both editable, in both modes. Whichever box the visitor types in is the
+     source and is never rewritten; the other one is computed from it. The ⇄ only moves which side is
+     the source, so a round trip cannot drift. */
   if(isGold){
     const cl=$('camtl');if(cl)cl.textContent='الجرامات (بالعيار المختار)';
-    const cr=$('cres');if(cr)cr.textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
+    const rl=$('cresl');if(rl)rl.textContent='القيمة بالجنيه';
+    goldConv();
     const cn=$('cnote');
-    if(cn)cn.textContent=g?('بسعر جرام عيار '+S.k+' اللي فوق ('+(useLocal()?'سعر السوق المحلي':'العالمي المحسوب')+'): '+fmt(g,0)+' جنيه للجرام، بدون مصنعية ولا دمغة.'):'اختار العيار من فوق الأول.';
+    if(cn)cn.textContent=g?('الجرام '+fmt(g,0)+' جنيه، بدون مصنعية.'):'اختار العيار من فوق الأول.';
   }
   const dEl=$('d'),dIn=dEl?+dEl.value||0:0;
   const dresEl=$('dres');if(dresEl)dresEl.textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
@@ -491,12 +592,8 @@ function render(){
   const tk='MF INDEX<i>✦</i>'+tparts.map(p=>p+'<i>✦</i>').join('')+'NUMBERS TELL STORIES<i>✦</i>';
   $('tk').innerHTML=tk+tk;
   if(ozn&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(ozn,2)} • USD/EGP ${fmt(S.usd,2)} •`;
-  if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
-  $('basline').textContent=srcLine();
-  $('basline').className='honest'+(S.goldCache?' warn':'');
-  $('bigstory').textContent=ST.big||'';
-  [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{const el=$(i);if(!el)return;el.textContent=ST[k]||'';el.style.display=ST[k]?'':'none'});
-  renderLocal();checkAlerts();
+  renderMethod();
+  renderLocal();renderChips();
   if(window.GULF)GULF.render();
 }
 function fileAgeText(){
@@ -637,6 +734,9 @@ function tickLabel(time,type){
   else{const dt=new Date(time*1000);y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate()}
   if(type===0)return String(y);
   if(type===1)return AR_MONTHS[m-1];
+  /* the daily view is read in months, so a tick inside a month carries no label: printing the month
+     name and "14 سبتمبر" side by side reads as two different things saying the same word */
+  if(S.tf==='d')return '';
   return d+' '+AR_MONTHS[m-1];
 }
 function ensureChart(){
@@ -670,7 +770,7 @@ function showOhlc(b){
     const i=cur.data?cur.data.findIndex(x=>x.time===b.time):-1;
     const ch=i>0?changeVsPrev(cur.data,i):(b.close-b.open)/b.open*100;
     const win=S.tf==='w'?' (أسبوع)':S.tf==='m'?' (شهر)':'';
-    el.innerHTML=`<span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%${win}</span>`}
+    el.innerHTML=`<span class="ohl">آخر شمعة</span><span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%${win}</span>`}
   else el.innerHTML=`<span><b>${f(b.value)}</b></span>`;
 }
 /* The last point of any series is the live number the page shows, never a stale close. If the
@@ -734,7 +834,7 @@ function markers(c){
   const mk=m.filter(x=>typeof x.position==='string');
   if(mv&&mv.time!==hi.time&&mv.time!==lo.time)mk.push({time:mv.time,position:mvp>=0?'aboveBar':'belowBar',color:css('--teal'),shape:'circle',text:'أكبر حركة '+sgn(mvp)});
   mk.sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);
-  $('mknote').textContent='العلامات على الرسم (أعلى/أدنى/أكبر حركة خلال '+unit+') محسوبة من البيانات الظاهرة، مش أخبار.';
+  const mkn=$('mknote');if(mkn)mkn.textContent='العلامات على الرسم (أعلى/أدنى/أكبر حركة خلال '+unit+') محسوبة من البيانات الظاهرة، مش أخبار.';
   return mk;
 }
 function drawChart(){
@@ -742,7 +842,8 @@ function drawChart(){
   document.querySelectorAll('#tf button').forEach(b=>b.classList.toggle('on',b.dataset.t===S.tf));
   document.querySelectorAll('#cr button').forEach(b=>b.classList.toggle('on',+b.dataset.r===S.cr));
   $('tf').style.display=S.asset==='cmp'?'none':'';$('cr').style.display=S.asset==='cmp'?'':'none';
-  $('mknote').textContent='';
+  const mkn0=$('mknote');if(mkn0)mkn0.textContent='';
+  const cc0=$('cchips');if(cc0)cc0.innerHTML='';
   if(!S.gold.length)return;
   ensureChart();if(!chart)return;
   cur=seriesData();
@@ -751,7 +852,7 @@ function drawChart(){
      the readout first, so the message stands alone instead of labelling gold candles as grams */
   if(!cur.data.length){
     for(const s of list)chart.removeSeries(s);list=[];hovering=false;
-    $('ohlc').innerHTML='&nbsp;';$('hov').innerHTML='&nbsp;';$('gsrc').innerHTML='';
+    $('ohlc').innerHTML='&nbsp;';$('hov').innerHTML='&nbsp;';const gs0=$('gsrc');if(gs0)gs0.innerHTML='';
     m.classList.remove('sk');m.style.display='flex';m.textContent='مفيش بيانات لهذه الفترة';return}
   m.style.display='none';
   /* keep the visitor's zoom only while the same series is being redrawn (a live tick); a
@@ -760,7 +861,10 @@ function drawChart(){
   const vis=visKeyNow===visKey?chart.timeScale().getVisibleLogicalRange():null;
   visKey=visKeyNow;
   for(const s of list)chart.removeSeries(s);list=[];hovering=false;$('hov').innerHTML='&nbsp;';
-  const pf={type:'price',precision:cur.dec,minMove:Math.pow(10,-cur.dec)};
+  /* one number format on the page: the pill and the axis print the same way the cards do */
+  const fmtPrice=v=>cur.pre+fmt(v,cur.dec);
+  chart.applyOptions({localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy',priceFormatter:fmtPrice}});
+  const pf={type:'custom',formatter:fmtPrice,minMove:Math.pow(10,-cur.dec)};
   const up=css('--up'),dn=css('--down');
   if(cur.kind==='candle'){
     const s=chart.addCandlestickSeries({upColor:up,downColor:dn,borderUpColor:up,borderDownColor:dn,wickUpColor:up,wickDownColor:dn,priceFormat:pf});
@@ -773,12 +877,18 @@ function drawChart(){
     const b=chart.addLineSeries({color:css('--teal'),lineWidth:2,priceFormat:pf,title:'دولار'});
     a.setData(cur.g);b.setData(cur.f);list=[a,b];
     const n=cur.g.length,ga=cur.g[n-1].value,fa=cur.f[n-1].value;
-    $('mknote').textContent=`من ${AR(cur.g[0].time)}: 100 جنيه بقوا ${fmt(ga,1)} في الذهب (عيار 21 محسوب) و${fmt(fa,1)} في الدولار. فرق ${fmt(Math.abs(ga-fa),1)} نقطة لصالح ${ga>=fa?'الذهب':'الدولار'}.`;
+    const mkn1=$('mknote');if(mkn1)mkn1.textContent=`من ${AR(cur.g[0].time)}: 100 جنيه بقوا ${fmt(ga,1)} في الذهب (عيار 21 محسوب) و${fmt(fa,1)} في الدولار. فرق ${fmt(Math.abs(ga-fa),1)} نقطة لصالح ${ga>=fa?'الذهب':'الدولار'}.`;
+    const cc=$('cchips');
+    if(cc)cc.innerHTML=[{t:'<small>100 جنيه في الذهب</small>'+fmt(ga,1)},{t:'<small>100 جنيه في الدولار</small>'+fmt(fa,1)},
+      {t:'فرق '+fmt(Math.abs(ga-fa),1)+' لصالح '+(ga>=fa?'الذهب':'الدولار'),cls:ga>=fa?'up':'down'}].map(chipHTML).join('');
   }
-  const n=cur.data.length,span=cur.kind==='cmp'?n:{d:90,w:70,m:36}[S.tf];
+  /* the daily view draws the candles of the last 90 calendar days, not the last 90 candles: the same
+     window the 90-day high chip and the hero curve use, so the chip is the maximum of what is drawn */
+  const n=cur.data.length;
+  const span=cur.kind==='cmp'?n:(S.tf==='d'?Math.max(5,GOLD().filter(x=>x.time>=dstr(Date.now()-90*864e5)).length):({w:70,m:36}[S.tf]));
   if(vis&&cur.kind!=='cmp'&&n>2){const to=Math.min(vis.to,n+3);chart.timeScale().setVisibleLogicalRange({from:Math.max(0,Math.min(vis.from,to-5)),to})}
   else if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
-  $('gsrc').innerHTML=chartSrcNote(cur);
+  const gsr=$('gsrc');if(gsr)gsr.innerHTML=chartSrcNote(cur);
   if(cur.kind==='cmp'){cur.data=[]; cur.data=cur.g}
   showOhlc(cur.kind==='cmp'?null:lastBar());
   if(cur.kind==='cmp')$('ohlc').innerHTML='&nbsp;';
@@ -836,32 +946,6 @@ function wiRun(){
   <div><h3>النتيجة</h3><div class="v">${win==='g'?'الذهب':'الدولار'} كسب أكتر</div><div class="small">الفرق ${fmt(Math.abs(gv-dv),0)} جنيه على ${fmt(amt,0)} جنيه</div></div>`;
 }
 
-/* ---------- alerts (in page only) ---------- */
-let ALERTS=[];try{ALERTS=JSON.parse(localStorage.getItem('alerts')||'[]')}catch(e){}
-const AN={oz:['أونصة الذهب','$',2],gram:['جرام 21','',0],usd:['الدولار','',2]};
-const curVal=k=>k==='oz'?spotNow():k==='usd'?S.usd:g21();
-function saveAl(){try{localStorage.setItem('alerts',JSON.stringify(ALERTS))}catch(e){}}
-function drawAl(){$('alist').innerHTML=ALERTS.map((a,i)=>`<li><span>${AN[a.k][0]} ${a.dir==='up'?'يعدّي فوق':'ينزل تحت'} <b dir="ltr">${AN[a.k][1]}${fmt(a.lv,AN[a.k][2])}</b></span><button type="button" data-i="${i}" aria-label="حذف التنبيه">✕</button></li>`).join('')||'<li class="small" style="justify-content:center">مفيش تنبيهات.</li>'}
-function toast(msg){const t=document.createElement('div');t.className='toast';t.innerHTML=`<button type="button" aria-label="إغلاق">✕</button>${msg}`;t.querySelector('button').onclick=()=>t.remove();$('toasts').appendChild(t);setTimeout(()=>t.remove(),60000)}
-function checkAlerts(){
-  let hit=false;
-  ALERTS=ALERTS.filter(a=>{const v=curVal(a.k);if(v==null)return true;
-    if((a.dir==='up'&&v>=a.lv)||(a.dir==='down'&&v<=a.lv)){hit=true;
-      const m=`🔔 ${AN[a.k][0]} ${a.dir==='up'?'عدّى فوق':'نزل تحت'} ${AN[a.k][1]}${fmt(a.lv,AN[a.k][2])} (دلوقتي ${AN[a.k][1]}${fmt(v,AN[a.k][2])})`;
-      toast(m);try{if(window.Notification&&Notification.permission==='granted')new Notification('الأرقام بتحكي',{body:m})}catch(e){}
-      return false}return true});
-  if(hit){saveAl();drawAl();try{document.title='🔔 '+document.title.replace(/^🔔 /,'')}catch(e){}}
-}
-$('aladd').onclick=()=>{
-  const k=$('alas').value,dir=$('aldir').value,lv=+$('allv').value;const v=curVal(k);
-  if(!(lv>0)){$('allv').focus();return}
-  if(v!=null&&((dir==='up'&&v>=lv)||(dir==='down'&&v<=lv))){toast('السعر الحالي ('+AN[k][1]+fmt(v,AN[k][2])+') '+(dir==='up'?'فوق':'تحت')+' المستوى ده فعلاً. اختار مستوى لسه ما اتعداش.');return}
-  ALERTS.push({k,dir,lv});saveAl();drawAl();
-  try{if(window.Notification&&Notification.permission==='default')Notification.requestPermission()}catch(e){}
-};
-$('alist').onclick=e=>{const i=e.target.dataset.i;if(i!=null){ALERTS.splice(+i,1);saveAl();drawAl()}};
-$('alas').onchange=()=>{const v=curVal($('alas').value);if(v!=null)$('allv').placeholder=fmt(v,AN[$('alas').value][2])};
-
 /* ---------- self-heal ---------- */
 /* A visitor whose one Spot request failed is drawing the copy kept on their own device, and would
    stay on it for the whole session. While that is what the page is drawing, retry the Spot series;
@@ -900,12 +984,19 @@ function applyTheme(){document.documentElement.dataset.theme=S.theme;$('th').tex
 $('th').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme()};
 $('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render();wiRun()}};
 $('pm').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){S.pm=m;render()}};
-$('camt').oninput=()=>{if(S.cm==='gold')render();else if(window.GULF)GULF.render()};
+$('camt').oninput=()=>{if(S.cm==='gold')goldConv('f');else if(window.GULF)GULF.conv('f')};
+if($('cegp'))$('cegp').oninput=()=>{if(S.cm==='gold')goldConv('e');else if(window.GULF)GULF.conv('e')};
+/* the arrow flips which box is the source, and puts the cursor there: the direction changes, the
+   numbers do not */
+if($('cswap'))$('cswap').onclick=()=>{
+  if(S.cm==='gold'){S.gside=S.gside==='f'?'e':'f';goldConv();const b=$(S.gside==='f'?'camt':'cegp');if(b)b.focus()}
+  else if(window.GULF){const s=GULF.flip();const b=$(s==='f'?'camt':'cegp');if(b)b.focus()}
+};
 $('cmode').onclick=e=>{const m=e.target.dataset.cm;if(!m||m===S.cm)return;S.cm=m;
   document.querySelectorAll('#cmode button').forEach(b=>b.classList.toggle('on',b.dataset.cm===m));
   /* 1000 dollars and 1000 grams are not the same question: the box starts empty in the new mode */
-  const box=$('camt');if(box)box.value='';
-  render();if(window.GULF)GULF.render()};
+  const b1=$('camt'),b2=$('cegp');if(b1)b1.value='';if(b2)b2.value='';
+  S.gside='f';render();if(window.GULF)GULF.render()};
 if($('d'))$('d').oninput=render;
 $('rf').onclick=()=>{UI.retryN=0;refresh()};
 $('asset').onclick=e=>{const a=e.target.dataset.a;if(a){S.asset=a;drawChart()}};
@@ -916,7 +1007,7 @@ $('widate').onchange=()=>{[...$('wiq').children].forEach(x=>x.classList.remove('
 $('wiq').onclick=e=>{const b=e.target.closest('button[data-d]');if(!b)return;
   $('widate').value=dstr(Date.now()-+b.dataset.d*864e5);
   [...$('wiq').children].forEach(x=>x.classList.toggle('on',x===b));wiRun()};
-applyTheme();drawAl();paintState();
+applyTheme();paintState();
 (async()=>{
   render();
   refresh().then(()=>{loadLocal().then(render);

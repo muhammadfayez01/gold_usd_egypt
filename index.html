@@ -80,6 +80,7 @@ h1{margin:6px 0 0;font-size:1.05rem;font-weight:600;color:var(--tx);opacity:.9}
 .seg button:hover{box-shadow:none;color:var(--tx)}.seg button.on:hover{color:var(--ontxt)}
 .ohlc{direction:ltr;text-align:left;font-size:.82rem;color:var(--mu);min-height:1.6em;font-variant-numeric:tabular-nums;margin:2px 0 6px;display:flex;gap:12px;flex-wrap:wrap}
 .ohlc b{color:var(--tx);font-weight:600}
+.ohlc .ohl{color:var(--mu);opacity:.8;font-weight:600}
 #chart{direction:ltr;height:380px;width:100%;position:relative}
 .cmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:.9rem;text-align:center;padding:20px}
 .note{font-size:.78rem;color:var(--mu);margin-top:10px}
@@ -97,6 +98,12 @@ td,th{padding:9px 6px;border-bottom:1px solid rgba(25,211,197,.1);text-align:rig
 tr:last-child td{border-bottom:0}
 td.n{direction:ltr;font-weight:700;font-variant-numeric:tabular-nums}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin:12px 0}
+/* the ounce, the dollar and the gold pound sit as one row of three: the two drivers of the Egyptian
+   gram price side by side, and the pound coin under the same roof. The numbers step down a size so a
+   three-up row never crushes them. */
+.two .stage{padding:18px 12px 16px;margin:0}
+.two .bign{font-size:clamp(2rem,6.4vw,3.4rem)}
+.two .val{font-size:1.7rem}
 footer{margin-top:30px;text-align:center}
 .seal{width:210px;height:210px;margin:0 auto;display:block;direction:ltr}
 .ring{transform-origin:100px 100px;animation:spin 28s linear infinite}
@@ -185,19 +192,40 @@ footer{margin-top:30px;text-align:center}
 .tabs.kar button small{font-size:.8rem;font-weight:700;opacity:.72;font-variant-numeric:tabular-nums}
 .tabs.kar button.on small{opacity:.85}
 .srcrow{justify-content:center;margin:0 0 10px}
-#calc .wi{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+#calc .wi{grid-template-columns:1fr auto 1fr;align-items:end}
 #calc .gcur{justify-content:center}
+#calc .auto{color:var(--mu)}
 /* on a wide card the value starts at the card's own left edge instead of hugging the input */
 @media (min-width:601px){#calc .cval,#calc .cval .big{text-align:left}}
+@media (max-width:600px){#calc .wi{grid-template-columns:1fr}}
 .mkt{color:var(--gold);margin-top:6px;line-height:1.7}
 .mkt b{font-weight:700}
 #headline{padding:24px 14px 20px}
-.src{max-width:760px;margin:16px auto 0;text-align:right;font-size:.78rem;line-height:1.85;color:var(--mu)}
-.src h3{font-size:.86rem;color:var(--tx);font-weight:700;margin:16px 0 5px}
-.src ul{margin:0;padding-inline-start:18px}
-.src li{margin:0 0 5px}
-.src li b{color:var(--tx);font-weight:600}
-.src p{margin:0}
+/* one collapsed section carries every explanation the cards used to hold: the cards show a number
+   and a chip, and the prose lives here, complete, one tap away */
+.method{max-width:760px;margin:22px auto 0;text-align:right;font-size:.78rem;line-height:1.85;color:var(--mu);border:1px solid var(--line);border-radius:16px;background:var(--card);overflow:hidden}
+.method summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;font-size:.9rem;font-weight:700;color:var(--tx);background:var(--ctl)}
+.method summary::-webkit-details-marker{display:none}
+.method .sumtxt{display:flex;flex-direction:column;gap:2px;text-align:right}
+.method .sumt{font-size:.9rem;font-weight:700;color:var(--tx)}
+.method .sums{font-size:.74rem;font-weight:600;color:var(--mu)}
+.method summary:hover{color:var(--teal)}
+.method[open] summary{border-bottom:1px solid var(--line)}
+.method .chev{color:var(--teal);font-size:.9rem;transition:transform .2s}
+.method[open] .chev{transform:rotate(180deg)}
+.method .mbody{padding:4px 16px 16px}
+.method h3{font-size:.86rem;color:var(--tx);font-weight:700;margin:16px 0 5px}
+.method ul{margin:0;padding-inline-start:18px}
+.method li{margin:0 0 5px}
+.method li b{color:var(--tx);font-weight:600}
+.method p{margin:0 0 6px}
+.method .story{margin:0 0 8px;border:0;padding:0;max-width:none;text-align:right;font-size:.78rem;line-height:1.85}
+.method .honest{margin:0 0 8px}
+/* a chip row: the change, and the state of the market, in the space a sentence used to take */
+.chips.tight{margin:8px 0 0;gap:6px}
+.card .chips.tight{justify-content:flex-start}
+#headline .chips.tight{justify-content:center}
+.chip.state{border-color:rgba(240,194,75,.45);color:var(--gold)}
 .legal{display:none}
 /* ---------- محوّل العملات ---------- */
 .gcur{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 4px}
@@ -209,7 +237,8 @@ footer{margin-top:30px;text-align:center}
 .gconv .gb{min-width:0}
 .gconv label{display:block;font-size:.8rem;color:var(--mu);margin-bottom:4px}
 .gconv input{width:100%;direction:ltr;text-align:center;font-size:1.05rem;font-weight:700;font-variant-numeric:tabular-nums}
-.gsw{color:var(--teal);font-size:1.15rem;line-height:1;padding-bottom:11px;text-align:center;user-select:none}
+.gsw{color:var(--teal);font-size:1.15rem;line-height:1;padding-bottom:11px;text-align:center;user-select:none;background:none;border:0;cursor:pointer}
+.gsw:hover{color:var(--gold)}
 .grate{font-size:.88rem;color:var(--tx);opacity:.9;margin:0 0 2px;font-variant-numeric:tabular-nums}
 .grate b{color:var(--teal);font-weight:700}
 .grate .gr{display:inline-block;white-space:nowrap}
@@ -253,7 +282,7 @@ footer{margin-top:30px;text-align:center}
     </svg>
     <div><span class="tag">الأرقام بتحكي</span></div>
     <h1>أسعار الذهب والدولار في مصر</h1>
-    <p class="sub">المنحنى فوق الشعار هو سعر الذهب اليومي لآخر 90 يوم: عقود COMEX قبل 24 نوفمبر 2026، وSpot بعده.</p>
+    <p class="sub">المنحنى فوق الشعار: سعر الذهب اليومي آخر 90 يوم.</p>
   </section>
   <!-- 1. الرقم الرئيسي: جرام 21 المصري، والعيارات تحته مباشرة -->
   <section class="card stage" id="headline">
@@ -261,44 +290,38 @@ footer{margin-top:30px;text-align:center}
     <div class="lbl">جرام الذهب <span id="kl">عيار 21</span> في مصر</div>
     <div class="bign sknum" id="gram" data-sk="00,000"></div>
     <div class="tabs kar" id="tabs" aria-label="اختار العيار"></div>
-    <div class="small" id="gramsub">&nbsp;</div>
-    <div class="note" id="pmnote"></div>
-    <div class="small mkt" id="mktline"></div>
-    <div class="story big2" id="st_gram"></div>
+    <div class="chips tight" id="hchips"></div>
   </section>
 
-  <!-- 2. الأونصة والمنحنى -->
-  <section class="card stage" id="ozcard">
-    <div class="lbl">أونصة الذهب XAU/USD</div>
-    <div class="bign oz sknum" id="big" data-sk="00000000"></div>
-    <div class="small" id="ozsub">&nbsp;</div>
-    <div class="hov" id="hov">&nbsp;</div>
-    <div class="chips" id="chips"></div>
-    <div class="honest" id="basline"></div>
-    <div class="story big2" id="bigstory"></div>
-  </section>
+  <!-- 2. الأونصة والدولار: العمودين اللي بيتحرك بيهم سعر الجرام في مصر -->
+  <div class="two" id="anchors">
+    <section class="card stage" id="ozcard">
+      <div class="lbl">أونصة الذهب XAU/USD</div>
+      <div class="bign oz sknum" id="big" data-sk="00000000"></div>
+      <div class="small" id="ozsub">&nbsp;</div>
+      <div class="hov" id="hov">&nbsp;</div>
+      <div class="chips" id="chips"></div>
+    </section>
+    <div class="card"><h2>الدولار مقابل الجنيه (USD/EGP)</h2><div class="val teal sknum" id="usd" data-sk="0000"></div><div class="chips tight" id="uchips"></div></div>
+    <div class="card"><h2>الجنيه الذهب (8 جرام عيار 21)</h2><div class="val gold sknum" id="pound" data-sk="000000"></div><div class="chips tight" id="pchips"></div><div class="small" id="poundsub">بدون مصنعية</div></div>
+  </div>
+
 
   <div class="card panel">
     <div class="chead">
       <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt" id="ptgold"></small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
-      <div class="seg" id="tf"><button data-t="d" class="on">يوم</button><button data-t="w">أسبوع</button><button data-t="m">شهر</button></div><div class="seg" id="cr" style="display:none"><button data-r="90">3 شهور</button><button data-r="180">6 شهور</button><button data-r="365" class="on">سنة</button><button data-r="0">الكل</button></div>
+      <div class="seg" id="tf" aria-label="مدة الشمعة"><button data-t="d" class="on">يومي</button><button data-t="w">أسبوعي</button><button data-t="m">شهري</button></div><div class="seg" id="cr" style="display:none"><button data-r="90">3 شهور</button><button data-r="180">6 شهور</button><button data-r="365" class="on">سنة</button><button data-r="0">الكل</button></div>
     </div>
     <div class="ohlc" id="ohlc">&nbsp;</div>
     <div id="chart"><div class="cmsg" id="cmsg">جاري تحميل الشموع...</div></div>
-        <div class="honest" id="gsrc"></div>
-        <div class="honest" id="mknote"></div>
-  </div>
-
-  <div class="grid">
-    <div class="card"><h2>الدولار مقابل الجنيه (USD/EGP)</h2><div class="val teal sknum" id="usd" data-sk="0000"></div><div class="small" id="usdsub">&nbsp;</div><div class="story" id="st_usd"></div></div>
-    <div class="card"><h2>الجنيه الذهب (8 جرام عيار 21)</h2><div class="val gold sknum" id="pound" data-sk="000000"></div><div class="small" id="poundsub">بدون مصنعية</div><div class="story" id="st_pound"></div></div>
+    <div class="chips tight" id="cchips"></div>
   </div>
 
   <!-- 3. جدول التجار -->
   <div class="card panel" id="loc">
     <h2>السوق المحلي: ذهب عيار 21 (سعر تجار الجرام)</h2>
+    <div class="chips tight" id="lchips"></div>
     <div id="locbody"><div class="small">جاري جلب سعر السوق المحلي...</div></div>
-    <div class="honest" id="locsrc"></div>
   </div>
 
   <!-- 4. حاسبة واحدة: ذهب أو عملات -->
@@ -310,7 +333,10 @@ footer{margin-top:30px;text-align:center}
     <div class="gcur" id="gcur" aria-label="اختار العملة"></div>
     <div class="wi">
       <div><label for="camt" id="camtl">الجرامات (بالعيار المختار)</label><input id="camt" type="number" min="0" inputmode="decimal" placeholder="0"></div>
-      <div class="cval"><label>القيمة بالجنيه</label><div class="big" id="cres">--</div></div>
+      <button type="button" class="gsw" id="cswap" aria-label="اعكس اتجاه التحويل">⇄</button>
+      <div class="cval"><label for="cegp" id="cresl">القيمة بالجنيه</label>
+        <input id="cegp" type="number" min="0" inputmode="decimal" placeholder="0">
+      </div>
     </div>
     <div class="note" id="cnote">&nbsp;</div>
   </div>
@@ -323,22 +349,10 @@ footer{margin-top:30px;text-align:center}
     </div>
     <div class="small" id="wihint" style="margin:-2px 0 6px">اختار تاريخ من الأزرار السريعة أو من التقويم.</div>
     <div class="quick" id="wiq"><button type="button" data-d="30">قبل شهر</button><button type="button" data-d="90">قبل 3 شهور</button><button type="button" data-d="180">قبل 6 شهور</button><button type="button" data-d="365">قبل سنة</button></div>
+    <div class="small" id="wiline">بسعر إغلاق، بدون مصنعية</div>
     <div class="res" id="wires"><div class="small">اختار تاريخ علشان تشوف النتيجة.</div></div>
-    <div class="honest">بسعر إغلاق اليوم المختار: الذهب = إغلاق Spot الذهب اليومي من xaus.com بالدولار للأونصة، محوّل لجنيه للجرام عيار 21 بسعر Frankfurter اليومي، والدولار = نفس السعر اليومي، والرسم بيغطي آخر خمس سنين من الإغلاقات، وبيتحدّث مع كل تحديث للموقع. قبل 24 نوفمبر 2026 الشموع دي محسوبة من عقود COMEX مش Spot، والنتيجة نفسها بتقول كده لما التاريخ يقع قبل الحد ده. القيمة دي بسعر العالم المحسوب، وسعر السوق المحلي عند التجار أعلى منه بحوالي 4% النهاردة، فاللي هتاخده من المحل بيبقى أعلى من الرقم اللي فوق. بدون مصنعية ولا فرق بيع وشراء ولا رسوم. اللي حصل في الماضي مش ضمان للمستقبل، ومش نصيحة استثمارية.</div>
   </div>
 
-  <div class="card panel" id="alc">
-    <h2>تنبيه سعر (داخل الصفحة)</h2>
-    <div class="al">
-      <div><label for="alas">الأصل</label><select id="alas"><option value="oz">أونصة الذهب $</option><option value="gram">جرام 21 عالمي محسوب (جنيه)</option><option value="usd">الدولار (جنيه)</option></select></div>
-      <div><label for="aldir">لما السعر</label><select id="aldir"><option value="up">يعدّي فوق</option><option value="down">ينزل تحت</option></select></div>
-      <div><label for="allv">المستوى</label><input id="allv" type="number" step="any" min="0" style="direction:ltr;text-align:center"></div>
-      <div><button type="button" id="aladd">أضف التنبيه</button></div>
-    </div>
-    <ul class="alist" id="alist"></ul>
-    <div class="honest" id="almsg"><b>بصراحة:</b> التنبيه شغال بس والصفحة مفتوحة في المتصفح. لو قفلتها مفيش إشعار (ده موقع ثابت من غير سيرفر). بنفحص السعر مع كل تحديث (الذهب كل 30 ثانية والدولار كل 5 دقايق). التنبيهات محفوظة على جهازك فقط.</div>
-  </div>
-  <div class="toasts" id="toasts" aria-live="assertive"></div>
 
   <footer>
     <svg class="seal" viewBox="0 0 200 200" aria-hidden="true">
@@ -356,28 +370,80 @@ footer{margin-top:30px;text-align:center}
     </svg>
     <div class="credit" dir="ltr">Created by<b>Mohamed Fayez</b></div>
 
-    <div class="src">
-      <h3>مصادر البيانات</h3>
-      <ul>
-        <li><b>أونصة الذهب اللحظية:</b> gold-api.com.</li>
-        <li><b>الدولار اللحظي:</b> ExchangeRate-API.</li>
-        <li><b>الدولار اليومي:</b> Frankfurter، وهو متوسط مرجّح لأسعار 23 بنك مركزي، والبنك المركزي المصري واحد منهم — مش سعره الرسمي لوحده.</li>
-        <li><b>شموع الذهب:</b> Spot الذهب XAU/USD من xaus.com، يومية، والافتتاح = إغلاق اليوم السابق. وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.</li>
-        <li><b>سعر السوق المحلي:</b> دليلك (getdaleelak.com)، سعر تجار للجرام بدون مصنعية ولا دمغة.</li>
-        <li><b>أسعار العملات في المحوّل:</b> نفس مصدر الدولار اللحظي (ExchangeRate-API)، ودي أسعار سوق مش سعر البنك المركزي المصري المنشور.</li>
-      </ul>
+    <details class="method" id="method">
+      <summary><span class="sumtxt"><span class="sumt">طريقة الحساب والمصادر</span><span class="sums">إزاي بنحسب كل رقم، ومن فين جبناه</span></span><span class="chev" aria-hidden="true">▾</span></summary>
+      <div class="mbody">
 
-      <h3>إزاي بنحسب</h3>
-      <ul>
-        <li>جرام 21 العالمي = سعر الأونصة ÷ 31.1035 × سعر الدولار × (العيار ÷ 24). ده حسابنا إحنا، مش سعر رسمي من البنك.</li>
-        <li>شموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي.</li>
-        <li>سوق الذهب مقفول من السبت 12 صباحًا لحد الاثنين 1 صباحًا بتوقيت القاهرة. في الوقت ده الرقم المعروض هو آخر إغلاق حقيقي بتاريخه، ومفيش رقم فوري.</li>
-        <li>لو المصدر مش متاح، الصفحة بتقول إن الرسم مش متاح وبتذكر وقت آخر قراءة عندنا، ومش بترسم نسخة قديمة كأنها حديثة.</li>
-      </ul>
+        <h3>إزاي بنحسب</h3>
+        <ul>
+          <li>جرام 21 العالمي = الأونصة ÷ 31.1035 × الدولار × (21 ÷ 24). ده حسابنا، مش سعر رسمي من البنك.</li>
+          <li>الجنيه الذهب = 8 × الجرام المحسوب قبل التقريب، فممكن يفرق جنيهين عن ضرب الرقم المعروض × 8.</li>
+          <li>شموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي.</li>
+        </ul>
 
-      <h3>تنبيه</h3>
-      <p>الأسعار مرجعية وليست عروض بيع، وممكن تختلف عن البنوك ومحلات الصاغة. مش نصيحة استثمارية.</p>
-    </div>
+        <h3>الأرقام بالتفصيل</h3>
+        <ul>
+          <li>الأونصة: أعلى 90 يوم <span id="m_hi90">—</span> دولار يوم <span id="m_hi90d">—</span>، وأقل سعر <span id="m_lo90">—</span> دولار يوم <span id="m_lo90d">—</span>. الاتنين من عقود COMEX مش Spot.</li>
+          <li>من أول الشهر <span id="m_mtd">—</span>، وآخر 30 يوم <span id="m_oz30">—</span>.</li>
+          <li>الجرام المحسوب <span id="m_gram30">—</span> في 30 يوم، وده حاصل ضرب الذهب (<span id="m_oz30b">—</span>) في الدولار (<span id="m_usd30">—</span>). والجنيه الذهب <span id="m_poundD">—</span> جنيه.</li>
+        </ul>
+
+        <h3>الرسم</h3>
+        <ul>
+          <li>Spot الذهب اليومي من xaus.com، وقبل 24 نوفمبر 2026 من عقود COMEX.</li>
+          <li>الافتتاح = إغلاق اليوم السابق، والمصدر مش بيوفر افتتاح.</li>
+          <li>سطر O/H/L/C اللي فوق الشارت لآخر شمعة بس. العلامات (أعلى/أدنى/أكبر حركة) محسوبة من الشموع الظاهرة، مش أخبار.</li>
+        </ul>
+
+        <h3>المحلي والعالمي</h3>
+        <ul>
+          <li>«السوق المحلي» = أحسن سعر شراء عند التجار لعيار 21، والعيارات التانية بنسبة النقاء.</li>
+          <li>«العالمي المحسوب» = الأونصة ÷ 31.1035 × الدولار × (العيار ÷ 24)، بدون مصنعية.</li>
+        </ul>
+
+        <h3>السوق المحلي والتجار</h3>
+        <ul>
+          <li>دليلك (getdaleelak.com)، سعر تجار للجرام بدون مصنعية ولا دمغة، وسعر المحل ممكن يختلف.</li>
+          <li>فرق الشراء عن العالمي النهاردة <span id="m_gapToday">—</span>، ومتوسط آخر 30 يوم <span id="m_gapAvg">—</span> (أدنى <span id="m_gapMin">—</span> وأعلى <span id="m_gapMax">—</span>).</li>
+          <li>آخر ملاحظة من المصدر <span id="m_locAt">—</span>.</li>
+        </ul>
+
+        <h3>حاسبة العملات</h3>
+        <ul>
+          <li>الدولار هو رقم الدولار اللي فوق، والخليج سعر متقاطع معاه من نفس قراءة المصدر، ودي أسعار سوق مش سعر البنك المركزي المنشور.</li>
+          <li>الصندوق اللي بتكتب فيه هو المصدر والتاني بيتحسب منه، فمفيش انزلاق في الرجوع.</li>
+        </ul>
+
+        <h3>حاسبة الماضي</h3>
+        <ul>
+          <li>بسعر إغلاق اليوم المختار: ذهب Spot من xaus.com + الدولار اليومي من Frankfurter، والقيمة بسعر العالم المحسوب.</li>
+          <li>قبل 24 نوفمبر 2026 الشموع من عقود COMEX، والنتيجة بتقول كده لو التاريخ قبل الحد ده.</li>
+          <li>بدون مصنعية ولا رسوم، واللي حصل في الماضي مش ضمان للمستقبل.</li>
+        </ul>
+
+        <h3>مصادر البيانات</h3>
+        <ul>
+          <li>أونصة الذهب اللحظية: gold-api.com.</li>
+          <li>الدولار اللحظي: ExchangeRate-API.</li>
+          <li>الدولار اليومي: Frankfurter، متوسط مرجّح لأسعار 23 بنك مركزي، والبنك المركزي المصري واحد منهم، مش سعره الرسمي لوحده.</li>
+          <li>شموع الذهب: Spot الذهب XAU/USD من xaus.com، يومية، والافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.</li>
+          <li>سعر السوق المحلي: دليلك (getdaleelak.com)، سعر تجار للجرام بدون مصنعية ولا دمغة.</li>
+          <li>أسعار العملات في المحوّل: نفس مصدر الدولار اللحظي (ExchangeRate-API)، أسعار سوق مش سعر البنك المركزي المنشور.</li>
+        </ul>
+
+        <h3>حالات السوق</h3>
+        <ul>
+          <li>الذهب مقفول من السبت 12 صباحًا للاثنين 1 صباحًا: الرقم آخر إغلاق، والشيب بيقول مقفول.</li>
+          <li>الصرف مقفول من السبت 12 صباحًا لبداية الاثنين: الرقم آخر قراءة، والشيب بيقول كده.</li>
+        </ul>
+
+        <h3>تنبيه</h3>
+        <ul>
+          <li>الأسعار مرجعية، مش عروض بيع، ومش نصيحة استثمارية.</li>
+        </ul>
+
+      </div>
+    </details>
   </footer>
 
 </div>
