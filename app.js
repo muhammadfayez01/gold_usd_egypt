@@ -244,13 +244,14 @@ function arrowNode(c,p){if(p==null||c===p||!(c>p)&&!(c<p))return '';const up=c>p
    market. Everything a chip cannot say without becoming false lives in the collapsed method section. */
 /* The method section prints live figures inside fixed sentences. One writer fills them, from the same
    variables the cards use, so a sentence and a chip can never say different numbers. */
-const dayMonth=iso=>{if(!iso)return '—';const d=+iso.slice(8,10),m=+iso.slice(5,7);return d+' '+AR_MONTHS[m-1]};
+/* one date form on the page: AR() prints day, month and year. A date without its year reads as
+   this year, which is a claim the page cannot make about a past close. */
 function renderMethod(){
   const set=(id,v)=>{const e=$(id);if(e&&v!=null&&v!=='')e.textContent=v};
   set('m_hi90',ST.hi90!=null?fmt(ST.hi90,0):null);
-  set('m_hi90d',dayMonth(ST.hi90t));
+  set('m_hi90d',ST.hi90t?AR(ST.hi90t):null);
   set('m_lo90',ST.lo90!=null?fmt(ST.lo90,0):null);
-  set('m_lo90d',dayMonth(ST.lo90t));
+  set('m_lo90d',ST.lo90t?AR(ST.lo90t):null);
   set('m_mtd',ST.mtd!=null?sgn(ST.mtd):null);
   set('m_oz30',ST.g30!=null?sgn(ST.g30):null);
   set('m_oz30b',ST.g30!=null?sgn(ST.g30):null);
@@ -303,11 +304,11 @@ function renderChips(){
      number never claims to be newer than the leg it was computed from. «مقفول» is not on the cards: the
      banner at the top already says the market is shut and when it opens, and on the dealer card it was
      misleading, because the dealers quoted at 9 PM while the gold market was closed. */
-  const upd=(ms,withYear)=>{
+  const upd=(ms)=>{
     if(ms==null)return null;
     const iso=dayISO(ms);
     if(iso===dayISO(Date.now()))return {t:'آخر تحديث '+clockTime(ms),cls:''};
-    return {t:'آخر تحديث '+dayMonth(iso)+(withYear?' '+iso.slice(0,4):''),cls:''};
+    return {t:'آخر تحديث '+AR(iso),cls:''};
   };
   /* the global leg's own time: the last daily bar's day while the market is shut, the quote's arrival
      while it is open. Nothing here is invented — if the page does not hold the time, the stamp is absent. */
@@ -316,7 +317,7 @@ function renderChips(){
   const oldest=(...v)=>{const a=v.filter(x=>x!=null);return a.length?Math.min.apply(null,a):null};
   /* a reading that has stopped moving is a failure and still has to look like one */
   const localChip=()=>{
-    const u=upd(LOCAL.at?LOCAL.at.getTime():null,false);
+    const u=upd(LOCAL.at?LOCAL.at.getTime():null);
     if(!u)return null;
     return LOCAL.stale?{t:'مش محدّث · '+u.t,cls:'state'}:u;
   };
@@ -335,7 +336,7 @@ function renderChips(){
   /* the hero's own figure: the dealer reading in local mode, and in global mode the computed gram, which
      is only as fresh as the older of the ounce and the dollar it is built from */
   if(useLocal()){const c=localChip();if(c)hc.push(c)}
-  else {const u=upd(oldest(ozMs(),S.usdAt?S.usdAt.getTime():null),true);if(u)hc.push(u)}
+  else {const u=upd(oldest(ozMs(),S.usdAt?S.usdAt.getTime():null));if(u)hc.push(u)}
   const h=$('hchips');if(h)h.innerHTML=hc.map(chipHTML).join('');
   /* the dollar card is gone: its price is in the top strip and in the converter. What that card held
      that neither of them says is the gap between the local price and the global one, so the card now
@@ -344,7 +345,7 @@ function renderChips(){
   /* the premium is measured from the dealer price and the global one, so its stamp is the older of the
      two. The dollar is the conversion between them, not a leg, and its own time stays with the dollar. */
   const uc=[];
-  {const u=upd(oldest(LOCAL.at?LOCAL.at.getTime():null,ozMs()),false);if(u)uc.push(u)}
+  {const u=upd(oldest(LOCAL.at?LOCAL.at.getTime():null,ozMs()));if(u)uc.push(u)}
   const ue=$('uchips');if(ue)ue.innerHTML=uc.map(chipHTML).join('');
   /* the gold pound is eight grams of whatever the gram card is showing, so its change comes from the
      same series as the gram chip: the dealer feed in local mode, the computed gram in global mode */
@@ -356,6 +357,10 @@ function renderChips(){
       pc.push({t:'<small>من '+AR(sr[0].date)+'</small>'+(d>=0?'+':'−')+fmt(Math.abs(d),0)+' جنيه',cls:d>=0?'up':'down'});
     }
   }else if(ST.poundD!=null)pc.push({t:'<small>30 يوم</small>'+(ST.poundD>=0?'+':'−')+fmt(Math.abs(ST.poundD),0)+' جنيه',cls:ST.poundD>=0?'up':'down'});
+  /* the gold pound is eight grams of whatever the gram card is showing, so it is exactly as fresh as
+     that gram: the dealer reading in local mode, the computed gram's own legs in global mode */
+  if(useLocal()){const c=localChip();if(c)pc.push(c)}
+  else {const u=upd(oldest(ozMs(),S.usdAt?S.usdAt.getTime():null));if(u)pc.push(u)}
   const pe=$('pchips');if(pe)pe.innerHTML=pc.map(chipHTML).join('');
   /* the ounce: the change chips, then the two numbers a visitor came for — the 90-day high and the
      move since the first of the month — each as a chip, no sentence */
@@ -364,7 +369,7 @@ function renderChips(){
   if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+fmt(ST.hi90,0)+'<span class="cur">$</span>'});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
   /* the ounce's own reading, stamped like every other card */
-  {const u=upd(ozMs(),true);if(u)och.push(u)}
+  {const u=upd(ozMs());if(u)och.push(u)}
   const ocEl=$('chips');if(ocEl)ocEl.innerHTML=och.map(chipHTML).join('');
   /* the dealer card: which reading is on screen */
   const lc=[];
