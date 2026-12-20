@@ -81,6 +81,9 @@ h1{margin:6px 0 0;font-size:1.05rem;font-weight:600;color:var(--tx);opacity:.9}
 .ohlc{direction:ltr;text-align:left;font-size:.82rem;color:var(--mu);min-height:1.6em;font-variant-numeric:tabular-nums;margin:2px 0 6px;display:flex;gap:12px;flex-wrap:wrap}
 .ohlc b{color:var(--tx);font-weight:600}
 .ohlc .ohl{color:var(--mu);opacity:.8;font-weight:600}
+/* on a phone the strip wraps to two rows and the label crowds the candles: it is dropped there, and
+   the method section still says the strip is one candle */
+@media (max-width:600px){.ohlc .ohl{display:none}}
 #chart{direction:ltr;height:380px;width:100%;position:relative}
 .cmsg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mu);font-size:.9rem;text-align:center;padding:20px}
 .note{font-size:.78rem;color:var(--mu);margin-top:10px}
@@ -377,7 +380,7 @@ footer{margin-top:30px;text-align:center}
         <h3>إزاي بنحسب</h3>
         <ul>
           <li>جرام 21 العالمي = الأونصة ÷ 31.1035 × الدولار × (21 ÷ 24). ده حسابنا، مش سعر رسمي من البنك.</li>
-          <li>الجنيه الذهب = 8 × الجرام المحسوب قبل التقريب، فممكن يفرق جنيهين عن ضرب الرقم المعروض × 8.</li>
+          <li>الجنيه الذهب = 8 × سعر الجرام المعروض.</li>
           <li>شموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي.</li>
         </ul>
 

@@ -188,14 +188,17 @@ function renderLocal(){
     b.innerHTML='<div class="small">بنعرض السعر العالمي المحسوب بدل سعر التجار.</div>';
     if(src)src.innerHTML=LOCAL.msg?esc(LOCAL.msg)+'. سعر السوق في مصر غالباً أعلى من العالمي بنسبة بسيطة، والرقم المعروض مرجعي بدون مصنعية.':'';
     const pn=$('pmnote');if(pn)pn.textContent=(LOCAL.msg?LOCAL.msg+'. ':'')+methodLine();return}
-  const gb=pct(LOCAL.glob,LOCAL.buy),gs=pct(LOCAL.glob,LOCAL.sell);
+  /* one global figure for the whole page: the same computed gram the hero, the calculator and the top
+     bar print, so the reference box and the premium are measured against the number on screen */
+  const globRef=g21()!=null?g21():LOCAL.glob;
+  const gb=pct(globRef,LOCAL.buy),gs=pct(globRef,LOCAL.sell);
   const ageH=(Date.now()-LOCAL.at)/3600000;
   const ageTxt=ageH>=1.5?`منذ ${Math.round(ageH)} ساعة`:`منذ ${Math.max(1,Math.round(ageH*60))} دقيقة`;
   const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
   b.innerHTML=`<div class="res">
    <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">${LOCAL.buySeller?'من '+esc(LOCAL.buySeller)+' · ':''}الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
    <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">${LOCAL.sellSeller?'عند '+esc(LOCAL.sellSeller)+' · ':''}الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
-   <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(LOCAL.glob,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
+   <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(globRef,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
   if(src)src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
   /* the gap figures feed the method section, which is the only place they are printed now */
@@ -230,9 +233,11 @@ const methodLine=()=>useLocal()
 const useLocal=()=>LOCAL.ok&&S.pm==='local';
 function gramPrice(k){const o=spotNow();if(!o||!S.usd)return null;if(useLocal())return LOCAL.buy*k/21;return o/OZ_G*S.usd*(k/24)}
 const shown={};
+/* A price is written once, at its value. The old count-up passed through numbers that never existed
+   at any instant (5,796 on the way to 5,800), and a page whose whole claim is that its numbers are
+   true cannot print a number it never was. */
 function setNum(id,v,d,pre=''){const el=$(id);if(v==null||!el)return;el.classList.remove('sk','sknum');
-  const from=shown[id]??v;shown[id]=v;if(from===v||matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=pre+fmt(v,d);return}
-  const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);el.textContent=pre+fmt(from+(v-from)*e,d);if(p<1)requestAnimationFrame(f)})(t0)}
+  shown[id]=v;el.textContent=pre+fmt(v,d)}
 function arrow(c,p){if(p==null||c===p)return '';return c>p?'<span class="up">▲</span> ':'<span class="down">▼</span> '}
 function arrowNode(c,p){if(p==null||c===p||!(c>p)&&!(c<p))return '';const up=c>p,sp=document.createElement('span');sp.className=up?'up':'down';sp.textContent=up?'▲ ':'▼ ';return sp}
 /* A chip is the smallest form of a fact that used to be a sentence: the change, or the state of the
@@ -288,8 +293,9 @@ function renderChips(){
       hc.push({t:'<small>من '+AR(sr[0].date)+'</small>'+sgn(ch),cls:ch>=0?'up':'down'});
     }
   }else if(ST.gram30!=null)hc.push({t:'<small>30 يوم</small>'+sgn(ST.gram30),cls:ST.gram30>=0?'up':'down'});
+  /* in local mode the headline is a dealer price and carries the dealer reading; the gold market's own
+     state belongs to the ounce card, which is the instrument it describes, and is printed there */
   if(useLocal())hc.push(localState());
-  else if(closed&&lastBarDate())hc.push({t:'السوق مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
   const h=$('hchips');if(h)h.innerHTML=hc.map(chipHTML).join('');
   /* the dollar: the change, then the reading time, which the market state changes the wording of */
   const uc=[];
@@ -313,6 +319,9 @@ function renderChips(){
   if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
   if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>$'+fmt(ST.hi90,0)});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
+  /* the ounce's own reading: closed says closed with the last close, open says when the quote arrived */
+  if(closed&&lastBarDate())och.push({t:'مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
+  else if(S.ozAt)och.push({t:'آخر قراءة '+readStamp(S.ozAt.getTime()),cls:''});
   const ocEl=$('chips');if(ocEl)ocEl.innerHTML=och.map(chipHTML).join('');
   /* the dealer card: which reading is on screen */
   const lc=[];
@@ -539,7 +548,8 @@ function stories(){
       const p=pct(gb.close,nowG);
       out.gram30=p;
       out.gram=`الجرام العالمي المحسوب (مش سعر التجار) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}.`;
-      const diff=(nowG-gb.close)*8;
+      /* eight times the gram as printed, both ends, so the pound matches what a reader multiplies */
+      const diff=(Math.round(nowG)-Math.round(gb.close))*8;
       out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
       out.poundD=diff;
     }
@@ -561,7 +571,7 @@ function render(){
   const ozEl=$('ozsub');if(ozEl)ozEl.textContent=ozv&&S.usd?'≈ '+fmt(ozv*S.usd,0)+' جنيه':'';
   $('kl').textContent='عيار '+S.k;
   const g=gramPrice(S.k);setNum('gram',g,0);
-  const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);
+  const gg=gramPrice(21);setNum('pound',gg?Math.round(gg)*8:null,0);
   const ps=$('poundsub');if(ps)ps.textContent=useLocal()?'سعر التجار، بدون مصنعية':'محسوب، بدون مصنعية';
   /* the karat and its price exist in one place on the page: the chip. Tapping it changes the big
      number, and the price is readable without tapping anything. */
@@ -758,9 +768,13 @@ function onCross(p){
     $('ohlc').innerHTML=`<span style="color:${css('--gold')}">ذهب 21: <b>${a?fmt(a.value,1):'--'}</b></span><span style="color:${css('--teal')}">دولار: <b>${b?fmt(b.value,1):'--'}</b></span>`;return}
   const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
   if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
+    /* the pound figure beside the ounce is that candle's own ounce, not today's: two numbers printed
+       together have to agree arithmetically */
+    const os=$('ozsub');if(os)os.textContent=S.usd?'≈ '+fmt(c*S.usd,0)+' جنيه':'';
     const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
     $('hov').textContent='سعر إغلاق Spot الذهب يوم '+AR(t)+(marketState().open&&S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
-  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(spotNow(),2)}
+  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(spotNow(),2);
+    const os=$('ozsub');if(os){const o=spotNow();os.textContent=o&&S.usd?'≈ '+fmt(o*S.usd,0)+' جنيه':''}}
 }
 function showOhlc(b){
   const el=$('ohlc');if(!b||!cur){el.innerHTML='&nbsp;';return}
