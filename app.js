@@ -8,16 +8,52 @@ const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'l
 try{S.theme=localStorage.getItem('theme')||'dark'}catch(e){}
 document.documentElement.dataset.theme=S.theme;
 async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
-const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+/* One numeral system on the page: Western digits everywhere, dates and clock times included.
+   Month and weekday names stay Arabic; only the digits change. */
+const NUMLOC='ar-EG-u-nu-latn';
+const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString(NUMLOC,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 /* a moment, to the minute, in Cairo time: used wherever the page says when a reading was taken */
-const ARDT=(ms)=>new Date(ms).toLocaleString('ar-EG',{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
+const ARDT=(ms)=>new Date(ms).toLocaleString(NUMLOC,{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
 /* One clock for the whole page. Every reading here is a Cairo reading, so a time of day is Cairo time
    wherever it is printed. Before this, the header clock used the Cairo fallback while the ounce card and
    the local-market stamps used the device zone: on a device set to UTC the page showed two clocks two
    hours apart, and the same reading appeared in two different times. */
 const CLOCK_TZ='Africa/Cairo';
-const clockTime=ms=>new Date(ms).toLocaleTimeString('ar-EG',{timeZone:CLOCK_TZ});
-const clockStamp=ms=>new Date(ms).toLocaleString('ar-EG',{timeZone:CLOCK_TZ});
+const clockTime=ms=>new Date(ms).toLocaleTimeString(NUMLOC,{timeZone:CLOCK_TZ,hour:'numeric',minute:'2-digit'});
+const clockStamp=ms=>new Date(ms).toLocaleString(NUMLOC,{timeZone:CLOCK_TZ,day:'numeric',month:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'});
+/* ---------- market calendar ---------- */
+/* Gold and FX shut for the weekend. The rule is computed from the clock, never from a hard-coded list
+   of days: closed from Saturday 00:00 Cairo to Monday 01:00 Cairo.
+   HOLIDAYS is the market-holiday list. Refresh it once a year, and add any closure the market
+   announces during the year. A date here means the whole Cairo day is closed. */
+const HOLIDAYS=[
+  '2027-01-07' /* Coptic Christmas, a market holiday in Egypt */
+];
+const WD_AR={Sun:'الأحد',Mon:'الاثنين',Tue:'الثلاثاء',Wed:'الأربعاء',Thu:'الخميس',Fri:'الجمعة',Sat:'السبت'};
+const WD_BY_INDEX=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+function cairoNow(ms){
+  const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,weekday:'short'}).formatToParts(new Date(ms));
+  const o={};for(const x of p)o[x.type]=x.value;
+  return {y:+o.year,mo:+o.month,d:+o.day,h:+o.hour%24,mi:+o.minute,wd:o.weekday};
+}
+const isoOf=c=>c.y+'-'+String(c.mo).padStart(2,'0')+'-'+String(c.d).padStart(2,'0');
+/* a trading day is Monday to Friday and not on the holiday list */
+const isTradingDay=c=>c.wd!=='Sat'&&c.wd!=='Sun'&&HOLIDAYS.indexOf(isoOf(c))<0;
+function marketState(ms=Date.now()){
+  const c=cairoNow(ms||Date.now());
+  /* Monday before 01:00 Cairo is still the weekend */
+  return {open:isTradingDay(c)&&!(c.wd==='Mon'&&c.h<1),c};
+}
+/* when the market next opens, in words the page can print: «السوق يفتح الاثنين 1 صباحًا» */
+function nextOpenText(ms){
+  const t0=(ms||Date.now());
+  for(let i=0;i<10;i++){
+    const c=cairoNow(t0+i*864e5);
+    if(isTradingDay(c))return 'السوق يفتح '+WD_AR[c.wd]+' 1 صباحًا';
+  }
+  return '';
+}
+const ARWD=(d)=>{const dt=new Date(d+'T00:00:00Z');return WD_BY_INDEX[dt.getUTCDay()]+' '+AR(d)};
 const pct=(a,b)=>(b-a)/a*100;
 const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
 
@@ -58,7 +94,10 @@ function paintState(){
   /* failed and stale share one badge and one timestamp: only the sentence changes between them */
   else if(UI.state==='failed'){warn=true;badge='رقم قديم';title='تعذّر تحديث السعر دلوقتي';sub=when?'آخر رقم معروف من '+when+' — بنحاول تاني تلقائيًا.':''}
   else if(UI.state==='stale'){warn=true;badge='رقم قديم';sub=when?'السعر ده من '+when+' ومش محدّث.':''}
-  else{sub=when?'آخر تحديث: '+when+' · بتوقيت القاهرة':''}
+  else{
+    const mkt=marketState();
+    sub=when?(mkt.open?'آخر تحديث: '+when+' · بتوقيت القاهرة':'آخر إغلاق: '+ARWD(lastBarDate())+' · '+nextOpenText()):''
+  }
   box.classList.toggle('warn',warn);
   bd.hidden=!badge;bd.textContent=badge;
   t.textContent=title;s.textContent=sub;
@@ -113,8 +152,16 @@ async function loadLocal(){
     LOCAL.stale=ageH>1||!!(a.freshness&&a.freshness.stale);
     if(Math.abs(buy/glob-1)>0.15||Math.abs(sell/glob-1)>0.15){LOCAL.msg='الأرقام المحلية بعيدة جداً عن العالمي ومش مقبولة';throw new Error('outlier')}
     if(S.oz&&S.usd&&Math.abs(glob/g21()-1)>0.03){LOCAL.msg='السعر العالمي عند المصدر مش متطابق مع حسابنا';throw new Error('mismatch')}
+    const bs=a.directions&&a.directions.buy&&a.directions.buy.best,ss=a.directions&&a.directions.sell&&a.directions.sell.best;
     LOCAL.buy=buy;LOCAL.sell=sell;LOCAL.glob=glob;LOCAL.at=at;
-    LOCAL.sellers=(a.sellers||[]).filter(x=>+x.buy>0&&+x.sell>0).map(x=>({n:x.sellerAr||x.seller,buy:+x.buy,sell:+x.sell}));
+    /* which dealer each best price came from: two dealers' numbers side by side read as one spread */
+    LOCAL.buySeller=bs?(bs.seller||bs.sellerAr||null):null;
+    LOCAL.sellSeller=ss?(ss.seller||ss.sellerAr||null):null;
+    /* an English dealer name is written in Latin letters; the feed's Arabic label is only a fallback
+       for a seller that arrives with no Latin name at all */
+    if(bs&&!bs.seller)LOCAL.noLatin=(LOCAL.noLatin||[]).concat([bs.sellerAr||'?']);
+    if(ss&&!ss.seller)LOCAL.noLatin=(LOCAL.noLatin||[]).concat([ss.sellerAr||'?']);
+    LOCAL.sellers=(a.sellers||[]).filter(x=>+x.buy>0&&+x.sell>0).map(x=>({n:x.seller||x.sellerAr||'',buy:+x.buy,sell:+x.sell}));
     LOCAL.series=(a.series||[]).filter(x=>+x.sellLo>0&&+x.buyHi>0&&+x.global>0);
     LOCAL.ok=true;LOCAL.msg='';
   }catch(e){if(!LOCAL.msg)LOCAL.msg='تعذر جلب السوق المحلي من دليلك دلوقتي';LOCAL.ok=false}
@@ -137,20 +184,25 @@ function renderLocal(){
   const staleWarn=LOCAL.stale?`<div class="honest" style="color:var(--gold);margin:0 0 8px"><b>السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث.</b></div>`:'';
   const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
   b.innerHTML=staleWarn+`<div class="res">
-   <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
-   <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
+   <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">${LOCAL.buySeller?'من '+esc(LOCAL.buySeller)+' · ':''}الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
+   <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">${LOCAL.sellSeller?'عند '+esc(LOCAL.sellSeller)+' · ':''}الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
    <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(LOCAL.glob,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
    <div class="story big2" style="text-align:right;margin-top:12px">${esc(gapStory())}</div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
   src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
   $('pmnote').textContent=useLocal()?'الجرام والجنيه الذهب بيتحسبوا على أحسن سعر شراء عند التجار (دليلك) لعيار 21، وباقي العيارات بنسبة العيار إلى 21 (افتراض، مش سعر مسجل لكل عيار).':'الأسعار المعروضة: عالمي محسوب (مرجعي، بدون فرق السوق ولا مصنعية).';
 }
-const g21=()=>S.oz&&S.usd?S.oz/OZ_G*S.usd*21/24:null;
-const LOCAL={ok:false,msg:'',buy:null,sell:null,glob:null,at:null,sellers:[],series:[]};
+/* the page's "now" for a world price: the live quote while the market is open, the last real close
+   while it is shut. One function, so no card can be live while another one is closed. */
+const lastClose=()=>{const a=S.gold&&S.gold.length?S.gold[S.gold.length-1]:null;return a?a.close:null};
+const lastBarDate=()=>{const a=S.gold&&S.gold.length?S.gold[S.gold.length-1]:null;return a?a.time:null};
+const spotNow=()=>marketState().open?S.oz:(lastClose()!=null?lastClose():S.oz);
+const g21=()=>{const o=spotNow();return o&&S.usd?o/OZ_G*S.usd*21/24:null};
+const LOCAL={ok:false,msg:'',buy:null,sell:null,buySeller:null,sellSeller:null,glob:null,at:null,sellers:[],series:[]};
 const useLocal=()=>LOCAL.ok&&S.pm==='local';
-function gramPrice(k){if(!S.oz||!S.usd)return null;if(useLocal())return LOCAL.buy*k/21;return S.oz/OZ_G*S.usd*(k/24)}
+function gramPrice(k){const o=spotNow();if(!o||!S.usd)return null;if(useLocal())return LOCAL.buy*k/21;return o/OZ_G*S.usd*(k/24)}
 const shown={};
-function setNum(id,v,d,pre=''){const el=$(id);if(v==null){return}el.classList.remove('sk','sknum');
+function setNum(id,v,d,pre=''){const el=$(id);if(v==null||!el)return;el.classList.remove('sk','sknum');
   const from=shown[id]??v;shown[id]=v;if(from===v||matchMedia('(prefers-reduced-motion:reduce)').matches){el.textContent=pre+fmt(v,d);return}
   const t0=performance.now();(function f(t){const p=Math.min(1,(t-t0)/800),e=1-Math.pow(1-p,3);el.textContent=pre+fmt(from+(v-from)*e,d);if(p<1)requestAnimationFrame(f)})(t0)}
 function arrow(c,p){if(p==null||c===p)return '';return c>p?'<span class="up">▲</span> ':'<span class="down">▼</span> '}
@@ -167,7 +219,9 @@ const HIST_KEY={spot:'hist:spot',gold:'hist:gold',fx:'hist:fx'};
    than drawing a line that looks current. Our own mirrored file is a daily series refreshed by hand, so
    it is allowed a day; beyond that it is the same problem and gets the same answer. */
 const CACHE_MAX_MS=3*3600e3;
-const MIRROR_MAX_MS=24*3600e3;
+/* our own spot file is refreshed on every publish, so it has to stay usable across a weekend:
+   Friday's close is already 57 hours old by the time the market reopens on Monday */
+const MIRROR_MAX_MS=72*3600e3;
 function saveHist(k,v){try{localStorage.setItem(HIST_KEY[k],JSON.stringify({at:Date.now(),v:v.map(x=>k==='fx'?[x.time,x.value]:[x.time,x.open,x.high,x.low,x.close])}))}catch(e){}}
 function readHist(k){try{const raw=JSON.parse(localStorage.getItem(HIST_KEY[k])||'null');
   const a=Array.isArray(raw)?raw:(raw&&Array.isArray(raw.v)?raw.v:null);
@@ -218,7 +272,9 @@ async function loadSpotDaily(){
     const c=Number(p.c),h=Number(p.h),l=Number(p.l);
     if(!(c>0)||!(h>0)||!(l>0))continue;
     const open=prev!=null?prev:c;
-    out.push({time,open,high:Math.max(h,c,open),low:Math.min(l,c,open),close:c});
+    /* high and low come from the source only. Folding the synthesised open into them let a previous
+       close that sat above the day's high become that day's high: 96 of 1,259 bars were affected. */
+    out.push({time,open,high:Math.max(h,c),low:Math.min(l,c),close:c});
     prev=c;lastDate=time;
   }
   if(out.length<60)throw new Error('short spot series');
@@ -320,7 +376,7 @@ function stories(){
     /* One end point for every gold change: the live price the page is showing, never the last
        candle close. That keeps the 30-day figure one number on the chip, the ounce card and the
        gram card. Falls back to the last candle only when there is no live spot at all. */
-    const end=S.oz||last;
+    const end=spotNow()||last;
     const w=g.filter(x=>x.time>=dstr(Date.now()-90*864e5));
     let hi=w[0]||g[g.length-1],lo=hi;for(const x of w){if(x.high>hi.high)hi=x;if(x.low<lo.low)lo=x}
     const ms=lastBefore(g,monthStart());
@@ -331,11 +387,16 @@ function stories(){
     /* nothing in this block is painted until the live price is here: a chip measured against a
        candle while the headline is still a placeholder would be two numbers disagreeing about
        what "now" is, which is the one thing the page must never show */
-    if(S.oz)out.chips=[['اليوم',day],['7 أيام',p7],['30 يوم',out.g30]].filter(c=>c[1]!=null&&isFinite(c[1]));
+    const mktOpen=marketState().open;
+    /* the day chip only exists on a day the market traded */
+    if(S.oz)out.chips=(mktOpen?[['اليوم',day]]:[[]]).concat([['7 أيام',p7],['30 يوم',out.g30]]).filter(c=>c[1]!=null&&isFinite(c[1]));
     if(S.oz)out.oz=`الأونصة ${up(p7,'طلعت','نزلت')} ${fmt(Math.abs(p7),1)}% في آخر 7 أيام و${fmt(Math.abs(p30),1)}% ${up(p30,'صعودًا','هبوطًا')} في 30 يوم (على Spot الذهب).`;
     if(S.oz){
-      const fh=pct(hi.high,S.oz);
-      out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}، والسعر الفوري دلوقتي أقل منه بـ ${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,S.oz),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,S.oz)),1)}% (فوري).`:'.');
+      const fh=pct(hi.high,end);
+      /* the 90-day window spans the source change, so the high can come from the futures leg while the
+         price it is compared with is spot: the sentence says which leg the high came from */
+      const hiLeg=SPOT_META.firstParty&&hi.time<SPOT_META.firstParty?'، وده سعر من عقود COMEX مش Spot':'';
+      out.big=out.oz+` أعلى سعر في آخر 90 يوم كان $${fmt(hi.high,0)} يوم ${AR(hi.time)}${hiLeg}، و`+(mktOpen?'السعر الفوري دلوقتي أقل منه بـ ':'آخر إغلاق أقل منه بـ ')+`${fmt(Math.abs(fh),1)}%`+(ms?`. ومن أول الشهر ${up(pct(ms,end),'مرتفع','منخفض')} ${fmt(Math.abs(pct(ms,end)),1)}%.`:'.');
       out.big+=` (أقل سعر في نفس الفترة $${fmt(lo.low,0)} يوم ${AR(lo.time)}).`;
     }else{out.big=out.oz}
   }
@@ -345,8 +406,10 @@ function stories(){
     let f30=null;for(const x of f){if(x.time<=cut)f30=x.value;else break}
     const d30=f30!=null?f30:f[0].value;
     const y=f.filter(x=>x.time>=dstr(Date.now()-365*864e5));let hi=y[0]||f[f.length-1];for(const x of y)if(x.value>hi.value)hi=x;
-    const p=pct(d30,S.usd);
-    out.usd=`الدولار ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(S.usd,2)} جنيه، والسعر الحالي فوري). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
+    /* both ends on one series: a change measured from one provider's number to another's is not a change */
+    const lastFx=f[f.length-1].value;
+    const p=pct(d30,lastFx);
+    out.usd=`الدولار اليومي ${up(p,'طلع','نزل')} ${fmt(Math.abs(p),1)}% في آخر 30 يوم (من ${fmt(d30,2)} إلى ${fmt(lastFx,2)} جنيه، والاتنين من نفس السلسلة اليومية). أعلى قيمة في آخر سنة ${fmt(hi.value,2)} يوم ${AR(hi.time)}.`;
   }
   const nowG=nowGram();
   if(GRAM.length>35&&f.length>35&&nowG!=null&&S.usd&&out.g30!=null){
@@ -358,7 +421,7 @@ function stories(){
       const ozp=out.g30;
       const fxp=pct(fxAt(gb.time),S.usd);
       const p=pct(gb.close,nowG);
-      out.gram=`جرام 21 (عالمي محسوب) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}، والاتنين مع بعض بيفسّروا الحركة.`;
+      out.gram=`الجرام العالمي المحسوب (مش سعر التجار) ${up(p,'زاد','قلّ')} ${fmt(Math.abs(p),1)}% في 30 يوم. الذهب ${up(ozp,'زاد','قلّ')} ${fmtPct(ozp)} والدولار ${up(fxp,'زاد','قلّ')} ${fmtPct(fxp)}.`;
       const diff=(nowG-gb.close)*8;
       out.pound=`الجنيه الذهب (عالمي محسوب) ${up(diff,'أغلى','أرخص')} بحوالي ${fmt(Math.abs(diff),0)} جنيه من قبل 30 يوم.`;
     }
@@ -372,15 +435,21 @@ function recomputeStories(){buildGoldSeries();if(S.gold&&S.gold.length>35&&S.fx&
 /* ---------- render ---------- */
 let ST={};
 function render(){
+  const mkt=marketState(),ozv=spotNow();
   setNum('usd',S.usd,2);
-  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':'سعر الدولار اليومي — آخر تحديث للمصدر: '),clockStamp(S.usdAt.getTime())]:null);
-  setNum('oz',S.oz,2,'$');
-  if(!hovering)setNum('big',S.oz,2,'$');
-  subLine('ozsub',S.ozAt?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(S.oz*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),uiTime(S.ozAt.getTime())]:null);
+  /* «لحظي» only while the market is open: a closed market has no live rate, only a last reading */
+  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':(mkt.open?'سعر الدولار اللحظي — آخر تحديث للمصدر: ':'سعر الدولار — آخر تحديث للمصدر: ')),clockStamp(S.usdAt.getTime())]:null);
+  setNum('oz',ozv,2,'$');
+  if(!hovering)setNum('big',ozv,2,'$');
+  subLine('ozsub',ozv?(mkt.open
+    ?[arrowNode(S.oz,S.prevOz),'≈ '+fmt(ozv*S.usd,0)+' جنيه | '+(S.src.oz==='file'?'محفوظ: ':'حي الآن: '),uiTime(S.ozAt.getTime())]
+    :['≈ '+fmt(ozv*S.usd,0)+' جنيه | آخر إغلاق: '+ARWD(lastBarDate())]):null);
+  const ml=$('mktline');
+  if(ml)ml.innerHTML=mkt.open?'':'<b>سوق الذهب العالمي مقفول.</b> آخر إغلاق '+ARWD(lastBarDate())+' · '+nextOpenText();
   $('kl').textContent='عيار '+S.k;
   const g=gramPrice(S.k);setNum('gram',g,0);
   const localAge=useLocal()&&LOCAL.stale?` · السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث` :'';
-  $('gramsub').textContent=g?'جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق (دليلك، شراء)'+localAge:'عالمي محسوب'):'';
+  $('gramsub').textContent=g?('جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق المحلي (دليلك، أحسن سعر شراء)'+(LOCAL.at?' · آخر تحديث للتجار: '+clockStamp(LOCAL.at.getTime()):''):'عالمي محسوب من الأونصة والدولار')+localAge):'';
   const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
   $('tb').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<tr><td>عيار ${k}</td><td class="n">${p==null?'<span class="sknum" data-sk="000,000"></span>':fmt(p,0)}</td></tr>`}).join('');
   /* the calculators start empty: nothing is computed until the visitor types a number */
@@ -390,16 +459,32 @@ function render(){
   const dresEl=$('dres');if(dresEl)dresEl.textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
   $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
   /* the ticker says a number only once it exists: a missing one is not "--", it is simply not said yet */
-  const tparts=[];if(S.oz!=null)tparts.push('XAU/USD $'+fmt(S.oz));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
+  const ozn=spotNow();
+  const tparts=[];if(ozn!=null)tparts.push('XAU/USD $'+fmt(ozn));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
   const tk='MF INDEX<i>✦</i>'+tparts.map(p=>p+'<i>✦</i>').join('')+'NUMBERS TELL STORIES<i>✦</i>';
   $('tk').innerHTML=tk+tk;
-  if(S.oz&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(S.oz,0)} • USD/EGP ${fmt(S.usd,2)} •`;
+  if(ozn&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(ozn,2)} • USD/EGP ${fmt(S.usd,2)} •`;
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
   $('basline').textContent=srcLine();
   $('basline').className='honest'+(S.goldCache?' warn':'');
-  const kn=$('knote');if(kn)kn.textContent=KNOTE;
+  const kn=$('knote');
+  if(kn)kn.textContent=useLocal()
+    ?'عيار 18 و22 و24 محسوبين من سعر السوق المحلي لعيار 21 بنسبة النقاء، سعر سوق مش أرخص محل.'
+    :'عيار 18 و22 و24 محسوبين من السعر العالمي المحسوب لعيار 21 بنسبة النقاء، بدون مصنعية ولا دمغة.';
   $('bigstory').textContent=ST.big||'';
-  [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{$(i).textContent=ST[k]||'';$(i).style.display=ST[k]?'':'none'});
+  [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{const el=$(i);if(!el)return;el.textContent=ST[k]||'';el.style.display=ST[k]?'':'none'});
+  const gq=$('gquick');
+  if(gq){const gg=gramPrice(S.k);gq.innerHTML=gg?[1,2,5,10,20,50].map(w=>`<tr><td>${w} جرام</td><td class="n">${fmt(gg*w,0)}</td></tr>`).join(''):''}
+  /* the weight the visitor is holding, priced at every karat: someone weighing 10 grams sees all four
+     without going back up to the chips. Empty input means one gram, and the header says which. */
+  const gk=$('gkarat');
+  if(gk){
+    const w=+($('g')&&$('g').value)||1;
+    gk.innerHTML=KARATS.slice().sort((a,b)=>a-b).map(k=>{const p=gramPrice(k);return p?`<tr><td>عيار ${k}</td><td class="n">${fmt(p*w,0)}</td></tr>`:''}).join('');
+    const gh=$('gkhead');if(gh)gh.textContent=fmt(w,0)+' جرام بالسعر ده عند كل عيار:';
+  }
+  const gcn=$('gcalcnote');
+  if(gcn)gcn.textContent=g?('بسعر جرام عيار '+S.k+' اللي فوق ('+(useLocal()?'سعر السوق المحلي':'العالمي المحسوب')+'): '+fmt(g,0)+' جنيه للجرام، بدون مصنعية ولا دمغة.'):'اختار العيار من فوق الأول.';
   renderLocal();checkAlerts();
   if(window.GULF)GULF.render();
 }
@@ -472,9 +557,10 @@ function srcLine(){
   const stale=AR(S.gold[S.gold.length-1].time);
   if(S.goldCache)return 'الشموع من نسخة Spot محفوظة على جهازك (آخر شمعة '+stale+') لأن المصدر مش راضي يرد دلوقتي. الرقم الكبير فوري من Gold API.';
   const md=mirrorDate(),lb=lastBarTime(),fp=SPOT_META.firstParty;
-  let t='السعر الكبير فوري من Gold API. الشموع من '+(fp?'مصدرين: futures قبل '+AR(fp)+'، وSpot بعده':'Spot الذهب الحقيقي');
+  let t=(marketState().open?'السعر الكبير فوري من Gold API.':'السعر الكبير هو آخر إغلاق من Gold API.')+' الشموع من '+(fp?'مصدرين: futures قبل '+AR(fp)+'، وSpot بعده':'Spot الذهب الحقيقي');
   t+=md?' من xaus.com (نسخة عندنا آخر تحديث لها '+ARDT(SPOT_META.mirroredAt.getTime())+')':' من xaus.com';
-  t+=lb&&lb===dstr(Date.now())?'، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.':'، وآخر شمعة في الرسم يوم '+AR(lb)+'، والسعر الكبير فوري.';
+  const mktOpen=marketState().open;
+  t+=lb&&lb===dstr(Date.now())&&mktOpen?'، وآخر شمعة في الرسم هي نفس السعر الفوري اللي فوق.':(mktOpen?'، وآخر شمعة في الرسم يوم '+AR(lb)+'، والسعر الكبير فوري.':'، وآخر شمعة في الرسم يوم '+AR(lb)+'، والرقم الكبير هو آخر إغلاق.');
   return t;
 }
 const lastBarTime=()=>{const a=GOLD();return a.length?a[a.length-1].time:null};
@@ -493,7 +579,8 @@ function goldSrcNote(c){
   else if(!live)t+='كل الشموع الظاهرة ('+fut+' '+unit+') قبل '+AR(fp)+'، وهي عقود COMEX مش Spot.';
   else t+='الشموع قبل '+AR(fp)+' محسوبة من عقود COMEX، وبعدها Spot حقيقي.';
   t+=' الافتتاح = إغلاق اليوم السابق. ';
-  t+=lastBarTime()===dstr(Date.now())?'وآخر شمعة = السعر الفوري اللي فوق.':'وآخر شمعة في الرسم يوم '+AR(lastBarTime())+'، والسعر الكبير فوري.';
+  const mktOpen=marketState().open;
+  t+=lastBarTime()===dstr(Date.now())&&mktOpen?'وآخر شمعة = السعر الفوري اللي فوق.':(mktOpen?'وآخر شمعة في الرسم يوم '+AR(lastBarTime())+'، والسعر الكبير فوري.':'وآخر شمعة في الرسم يوم '+AR(lastBarTime())+'، والرقم الكبير هو آخر إغلاق.');
   const md=mirrorDate();
   if(md)t+=' الشموع من نسخة عندنا آخر تحديث لها '+AR(md)+'.';
   if(S.goldCache)t+=' <b>نسخة محفوظة على جهازك.</b>';
@@ -528,11 +615,24 @@ let chart=null,list=[],cur=null,hovering=false,visKey=null;
 function cTheme(){const l=S.theme==='light';return {layout:{background:{type:'solid',color:'transparent'},textColor:l?'#4a6870':'#7f9a9c',fontFamily:'Cairo, sans-serif'},
   grid:{vertLines:{color:l?'rgba(7,151,140,.08)':'rgba(25,211,197,.06)'},horzLines:{color:l?'rgba(7,151,140,.1)':'rgba(25,211,197,.08)'}},
   rightPriceScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)'},timeScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)',rightOffset:3}}}
+/* The time axis is part of the page, so it is Arabic too: month names in Arabic, digits Western. */
+const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+function tickLabel(time,type){
+  let y,m,d;
+  if(typeof time==='string'){y=+time.slice(0,4);m=+time.slice(5,7);d=+time.slice(8,10)}
+  else if(time&&typeof time==='object'){y=time.year;m=time.month;d=time.day}
+  else{const dt=new Date(time*1000);y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate()}
+  if(type===0)return String(y);
+  if(type===1)return AR_MONTHS[m-1];
+  return d+' '+AR_MONTHS[m-1];
+}
 function ensureChart(){
   if(chart)return;
   if(!window.LightweightCharts){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل مكتبة الرسم';return}
   chart=LightweightCharts.createChart($('chart'),Object.assign({autoSize:true,
+    localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy'},
     crosshair:{mode:0,vertLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'},horzLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'}}},cTheme()));
+  chart.timeScale().applyOptions({tickMarkFormatter:tickLabel});
   chart.subscribeCrosshairMove(onCross);
 }
 function lastBar(){return cur&&cur.data&&cur.data.length?cur.data[cur.data.length-1]:null}
@@ -546,8 +646,8 @@ function onCross(p){
   const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
   if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
     const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
-    $('hov').textContent='سعر إغلاق Spot الذهب يوم '+AR(t)+(S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
-  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(S.oz,2)}
+    $('hov').textContent='سعر إغلاق Spot الذهب يوم '+AR(t)+(marketState().open&&S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
+  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(spotNow(),2)}
 }
 function showOhlc(b){
   const el=$('ohlc');if(!b||!cur){el.innerHTML='&nbsp;';return}
@@ -574,7 +674,11 @@ function patchLive(d,val){
 /* the gold series as the page draws it: one series and one last point, used by the chart, the
    chips, the cards and the calculator, so they cannot disagree */
 let GOLDSER=[];
-function buildGoldSeries(){GOLDSER=patchLive(S.gold,S.oz);return GOLDSER}
+function buildGoldSeries(){
+  /* a closed market has no bar for today: the series ends on the last real close, so the chart, the
+     hero curve and the «اليوم» chip can never measure a day nobody traded */
+  GOLDSER=marketState().open?patchLive(S.gold,S.oz):(S.gold||[]).slice();
+  return GOLDSER}
 const GOLD=()=>GOLDSER.length?GOLDSER:S.gold;
 /* the one change measurement on the page: a bar against the close before it */
 function changeVsPrev(d,i){const b=d&&d[i],p=d&&i>0?d[i-1]:null;if(!b)return null;
@@ -610,14 +714,14 @@ function markers(c){
   let hi=d[0],lo=d[0],mv=null,mvp=0;
   for(const x of d){if(H(x)>H(hi))hi=x;if(L(x)<L(lo))lo=x;}
   for(let i=1;i<d.length;i++){const a=isC?d[i].close:d[i].value,b=isC?d[i-1].close:d[i-1].value;const p=pct(b,a);if(Math.abs(p)>Math.abs(mvp)){mvp=p;mv=d[i]}}
-  const unit=S.tf==='d'?'يوم':S.tf==='w'?'أسبوع':'شهر';
+  const unit=S.tf==='d'?'اليوم':S.tf==='w'?'الأسبوع':'الشهر';
   m.push({time:hi.time,position:'aboveBar',color:css('--gold'),shape:'arrowDown',text:'أعلى '+c.pre+fmt(H(hi),c.dec)});
   m.push({time:lo.time,position:'belowBar',color:css('--down'),shape:'arrowUp',text:'أدنى '+c.pre+fmt(L(lo),c.dec)});
   if(mv&&mv.time!==hi.time&&mv.time!==lo.time)m.push({time:mv.time,position:p=>0,color:css('--teal'),shape:'circle',text:''});
   const mk=m.filter(x=>typeof x.position==='string');
   if(mv&&mv.time!==hi.time&&mv.time!==lo.time)mk.push({time:mv.time,position:mvp>=0?'aboveBar':'belowBar',color:css('--teal'),shape:'circle',text:'أكبر حركة '+sgn(mvp)});
   mk.sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);
-  $('mknote').textContent='العلامات على الرسم (أعلى/أدنى/أكبر حركة لـ'+unit+') محسوبة من البيانات الظاهرة، مش أخبار.';
+  $('mknote').textContent='العلامات على الرسم (أعلى/أدنى/أكبر حركة خلال '+unit+') محسوبة من البيانات الظاهرة، مش أخبار.';
   return mk;
 }
 function drawChart(){
@@ -722,7 +826,7 @@ function wiRun(){
 /* ---------- alerts (in page only) ---------- */
 let ALERTS=[];try{ALERTS=JSON.parse(localStorage.getItem('alerts')||'[]')}catch(e){}
 const AN={oz:['أونصة الذهب','$',2],gram:['جرام 21','',0],usd:['الدولار','',2]};
-const curVal=k=>k==='oz'?S.oz:k==='usd'?S.usd:g21();
+const curVal=k=>k==='oz'?spotNow():k==='usd'?S.usd:g21();
 function saveAl(){try{localStorage.setItem('alerts',JSON.stringify(ALERTS))}catch(e){}}
 function drawAl(){$('alist').innerHTML=ALERTS.map((a,i)=>`<li><span>${AN[a.k][0]} ${a.dir==='up'?'يعدّي فوق':'ينزل تحت'} <b dir="ltr">${AN[a.k][1]}${fmt(a.lv,AN[a.k][2])}</b></span><button type="button" data-i="${i}" aria-label="حذف التنبيه">✕</button></li>`).join('')||'<li class="small" style="justify-content:center">مفيش تنبيهات.</li>'}
 function toast(msg){const t=document.createElement('div');t.className='toast';t.innerHTML=`<button type="button" aria-label="إغلاق">✕</button>${msg}`;t.querySelector('button').onclick=()=>t.remove();$('toasts').appendChild(t);setTimeout(()=>t.remove(),60000)}

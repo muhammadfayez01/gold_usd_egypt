@@ -111,7 +111,8 @@ function paintNote(){
     const day=typeof AR==='function'?AR(ST.prev.day):ST.prev.day;
     el.textContent='التغير محسوب عن قراءة '+day+' المحفوظة على جهازك، مش عن سعر بنك.';
   }else{
-    el.textContent='عمود التغير هيظهر بعد أول يوم، لما يبقى عندنا قراءة من يوم سابق محفوظة على جهازك.';
+    /* the column needs a stored reading; the rest of the page does not, and the note says which is which */
+    el.textContent='عمود التغير ده لوحده محتاج قراءة محفوظة على جهازك من يوم سابق، فبيظهر بعد ما تزور الصفحة تاني في يوم تاني. باقي الأرقام فوق مش محتاجة أي قراءة محفوظة.';
   }
 }
 function paintRate(){
