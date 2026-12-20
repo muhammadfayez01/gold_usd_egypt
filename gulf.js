@@ -84,30 +84,18 @@ function conv(side){
   }
 }
 function paintNote(){
-  const el=$('cnote'),full=$('fxnote');
+  const el=$('cnote');
   const x=byCode(ST.sel);
   const v=egpPer(ST.sel);
-  /* the card says the rate and nothing else: one currency, one number. Where the rate came from and how
-     old it is lives in the method section, and the dollar card above carries the reading time as a chip. */
+  /* the card says the rate and nothing else: one currency, one number. What the number is — a market
+     reference, not a bank's counter price — is a visible line of its own, and how fresh it is rides in
+     the same stamp chip every other card wears. */
   if(el)el.textContent=v!=null?('1 '+x.ar+' = '+fmt(v,4)+' جنيه'):'';
-  if(!full)return;
-  if(!(typeof S!=='undefined'&&S.usd>0)){full.textContent='سعر الدولار لسه مجاش من المصدر.';return}
-  if(v==null){full.textContent='سعر '+x.ar+' مش متاح دلوقتي.';return}
-  const live=typeof fxState==='function'?fxState().open:true;
-  let stamp;
-  if(ST.src==='live'){
-    stamp=(live?'آخر تحديث للمصدر: ':'سوق الصرف مقفول، دي آخر قراءة وصلت من المصدر، مش سعر لحظي: ')+clockStamp(ST.at);
-  }else if(ST.src==='store'){
-    stamp='أسعار العملات من آخر قراءة عندنا بتاريخ '+clockStamp(ST.at)+'، والدولار من الرقم اللي فوق';
-  }else{
-    stamp='أسعار العملات من آخر قراءة عندنا بتاريخ '+AR(SEED_AT)+'، والدولار من الرقم اللي فوق';
-  }
-  full.textContent='1 '+x.ar+' = '+fmt(v,4)+' جنيه · سعر سوق مش سعر البنك المركزي المنشور · '+stamp
-    +(ST.bad?' · تعذّر التحديث دلوقتي':'');
 }
 function render(){
   if(!$('calc'))return;
   paintChips();
+  const ref=$('cref');if(ref)ref.style.display=inFx()?'':'none';
   if(!inFx())return;
   const l=$('camtl');if(l)l.textContent='المبلغ ('+byCode(ST.sel).ar+')';
   conv(ST.side);paintNote();
