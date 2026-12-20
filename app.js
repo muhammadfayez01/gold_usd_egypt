@@ -4,7 +4,7 @@ const OZ_G=31.1035, KARATS=[24,22,21,18];
 const KNOTE='عيار 18 و22 و24 محسوبين من عيار 21 بنسبة النقاء، سعر سوق مش أرخص محل.';
 const $=id=>document.getElementById(id);
 const fmt=(n,d=2)=>n==null||isNaN(n)?'--':n.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
+const S={src:{usd:null,oz:null},usd:null,usdAt:null,oz:null,ozAt:null,k:21,pm:'local',cm:'gold',prevOz:null,prevUsd:null,gold:[],fx:[],asset:'gold',tf:'d',cr:365,theme:'dark'};
 try{S.theme=localStorage.getItem('theme')||'dark'}catch(e){}
 document.documentElement.dataset.theme=S.theme;
 async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
@@ -43,6 +43,15 @@ function marketState(ms=Date.now()){
   const c=cairoNow(ms||Date.now());
   /* Monday before 01:00 Cairo is still the weekend */
   return {open:isTradingDay(c)&&!(c.wd==='Mon'&&c.h<1),c};
+}
+/* The FX market runs from Sunday 22:00 UTC to Friday 22:00 UTC (Monday 00:00 to Saturday 00:00 Cairo).
+   Outside that window the rate on screen is the last one before the close, not a live quote, and the
+   page says so instead of stamping it with today's date and letting it read as fresh. */
+function fxState(ms){
+  const d=new Date(ms||Date.now());
+  const wd=d.getUTCDay(),h=d.getUTCHours();
+  const closed=(wd===5&&h>=22)||wd===6||(wd===0&&h<22);
+  return {open:!closed};
 }
 /* when the market next opens, in words the page can print: «السوق يفتح الاثنين 1 صباحًا» */
 function nextOpenText(ms){
@@ -177,7 +186,7 @@ function renderLocal(){
   document.querySelectorAll('#pm button').forEach(x=>{x.classList.toggle('on',x.dataset.m===(useLocal()?'local':'global'));x.disabled=!LOCAL.ok&&x.dataset.m==='local'});
   if(!LOCAL.ok){
     b.innerHTML='<div class="small" style="color:var(--gold)"><b>'+esc(LOCAL.msg||'جاري جلب سعر السوق المحلي...')+'</b>. بنعرض السعر العالمي المحسوب (مرجعي): سعر السوق في مصر غالباً أعلى بنسبة بسيطة.</div>';
-    src.innerHTML='';$('pmnote').textContent=LOCAL.msg?'الأسعار المعروضة دلوقتي: عالمي محسوب (مرجعي، بدون مصنعية).':'';return}
+    src.innerHTML='';$('pmnote').textContent=LOCAL.msg?'الأسعار المعروضة دلوقتي: عالمي محسوب (مرجعي، بدون مصنعية).':methodLine();return}
   const gb=pct(LOCAL.glob,LOCAL.buy),gs=pct(LOCAL.glob,LOCAL.sell);
   const ageH=(Date.now()-LOCAL.at)/3600000;
   const ageTxt=ageH>=1.5?`منذ ${Math.round(ageH)} ساعة`:`منذ ${Math.max(1,Math.round(ageH*60))} دقيقة`;
@@ -190,7 +199,7 @@ function renderLocal(){
    <div class="story big2" style="text-align:right;margin-top:12px">${esc(gapStory())}</div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
   src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
-  $('pmnote').textContent=useLocal()?'الجرام والجنيه الذهب بيتحسبوا على أحسن سعر شراء عند التجار (دليلك) لعيار 21، وباقي العيارات بنسبة العيار إلى 21 (افتراض، مش سعر مسجل لكل عيار).':'الأسعار المعروضة: عالمي محسوب (مرجعي، بدون فرق السوق ولا مصنعية).';
+  $('pmnote').textContent=methodLine();
 }
 /* the page's "now" for a world price: the live quote while the market is open, the last real close
    while it is shut. One function, so no card can be live while another one is closed. */
@@ -199,6 +208,11 @@ const lastBarDate=()=>{const a=S.gold&&S.gold.length?S.gold[S.gold.length-1]:nul
 const spotNow=()=>marketState().open?S.oz:(lastClose()!=null?lastClose():S.oz);
 const g21=()=>{const o=spotNow();return o&&S.usd?o/OZ_G*S.usd*21/24:null};
 const LOCAL={ok:false,msg:'',buy:null,sell:null,buySeller:null,sellSeller:null,glob:null,at:null,sellers:[],series:[]};
+/* how the four karat prices are made, in one sentence that changes with the switch: the same
+   explanation the page used to carry in two separate cards */
+const methodLine=()=>useLocal()
+  ?'الجرام والجنيه الذهب على أحسن سعر شراء عند التجار (دليلك) لعيار 21، وعيار 18 و22 و24 محسوبين منه بنسبة النقاء — سعر سوق مش أرخص محل.'
+  :'الجرام والجنيه الذهب عالمي محسوب: سعر الأونصة ÷ 31.1035 × سعر الدولار، وعيار 18 و22 و24 بنسبة النقاء، بدون مصنعية.';
 const useLocal=()=>LOCAL.ok&&S.pm==='local';
 function gramPrice(k){const o=spotNow();if(!o||!S.usd)return null;if(useLocal())return LOCAL.buy*k/21;return o/OZ_G*S.usd*(k/24)}
 const shown={};
@@ -438,7 +452,7 @@ function render(){
   const mkt=marketState(),ozv=spotNow();
   setNum('usd',S.usd,2);
   /* «لحظي» only while the market is open: a closed market has no live rate, only a last reading */
-  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':(mkt.open?'سعر الدولار اللحظي — آخر تحديث للمصدر: ':'سعر الدولار — آخر تحديث للمصدر: ')),clockStamp(S.usdAt.getTime())]:null);
+  subLine('usdsub',S.usdAt?[arrowNode(S.usd,S.prevUsd),(S.src.usd==='file'?'محفوظ من آخر تحديث: ':(fxState().open?'سعر الدولار اللحظي — آخر تحديث للمصدر: ':'سعر الدولار — سوق الصرف مقفول، دي آخر قراءة وصلت من المصدر، مش سعر لحظي: ')),clockStamp(S.usdAt.getTime())]:null);
   setNum('oz',ozv,2,'$');
   if(!hovering)setNum('big',ozv,2,'$');
   subLine('ozsub',ozv?(mkt.open
@@ -451,13 +465,26 @@ function render(){
   const localAge=useLocal()&&LOCAL.stale?` · السعر ده من ${uiTime(LOCAL.at.getTime())} ومش محدّث` :'';
   $('gramsub').textContent=g?('جرام عيار '+S.k+' | '+(useLocal()?'سعر السوق المحلي (دليلك، أحسن سعر شراء)'+(LOCAL.at?' · آخر تحديث للتجار: '+clockStamp(LOCAL.at.getTime()):''):'عالمي محسوب من الأونصة والدولار')+localAge):'';
   const gg=gramPrice(21);setNum('pound',gg?gg*8:null,0);$('poundsub').textContent=useLocal()?'سعر السوق (دليلك)، بدون مصنعية'+localAge:'عالمي محسوب، بدون مصنعية';
-  $('tb').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<tr><td>عيار ${k}</td><td class="n">${p==null?'<span class="sknum" data-sk="000,000"></span>':fmt(p,0)}</td></tr>`}).join('');
+  /* the karat and its price exist in one place on the page: the chip. Tapping it changes the big
+     number, and the price is readable without tapping anything. */
+  const tb=$('tb');if(tb)tb.innerHTML='';
   /* the calculators start empty: nothing is computed until the visitor types a number */
   /* the dollar calculator card is gone: its input became the dollar chip in the converter above */
-  const gIn=+$('g').value||0,dEl=$('d'),dIn=dEl?+dEl.value||0:0;
-  $('gres').textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
+  /* one calculator, two modes: gold in grams, or a currency amount into pounds. The same box and the
+     same result slot change meaning with the switch, so nothing is duplicated and the card cannot
+     drift into two different sets of numbers. */
+  const isGold=S.cm==='gold';
+  const gIn=+($('camt')&&$('camt').value)||0;
+  const cmChips=$('gcur');if(cmChips)cmChips.style.display=isGold?'none':'';
+  if(isGold){
+    const cl=$('camtl');if(cl)cl.textContent='الجرامات (بالعيار المختار)';
+    const cr=$('cres');if(cr)cr.textContent=g&&gIn>0?fmt(gIn*g,0)+' جنيه':'--';
+    const cn=$('cnote');
+    if(cn)cn.textContent=g?('بسعر جرام عيار '+S.k+' اللي فوق ('+(useLocal()?'سعر السوق المحلي':'العالمي المحسوب')+'): '+fmt(g,0)+' جنيه للجرام، بدون مصنعية ولا دمغة.'):'اختار العيار من فوق الأول.';
+  }
+  const dEl=$('d'),dIn=dEl?+dEl.value||0:0;
   const dresEl=$('dres');if(dresEl)dresEl.textContent=S.usd&&dIn>0?fmt(dIn*S.usd,2)+' جنيه':'--';
-  $('tabs').innerHTML=KARATS.map(k=>`<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}</button>`).join('');
+  $('tabs').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}${p!=null?' <small>· '+fmt(p,0)+'</small>':''}</button>`}).join('');
   /* the ticker says a number only once it exists: a missing one is not "--", it is simply not said yet */
   const ozn=spotNow();
   const tparts=[];if(ozn!=null)tparts.push('XAU/USD $'+fmt(ozn));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
@@ -467,24 +494,8 @@ function render(){
   if(ST.chips)$('chips').innerHTML=ST.chips.map(c=>`<span class="chip ${c[1]>=0?'up':'down'}" dir="rtl"><small>${c[0]}</small>${sgn(c[1])}</span>`).join('');
   $('basline').textContent=srcLine();
   $('basline').className='honest'+(S.goldCache?' warn':'');
-  const kn=$('knote');
-  if(kn)kn.textContent=useLocal()
-    ?'عيار 18 و22 و24 محسوبين من سعر السوق المحلي لعيار 21 بنسبة النقاء، سعر سوق مش أرخص محل.'
-    :'عيار 18 و22 و24 محسوبين من السعر العالمي المحسوب لعيار 21 بنسبة النقاء، بدون مصنعية ولا دمغة.';
   $('bigstory').textContent=ST.big||'';
   [['st_oz','oz'],['st_usd','usd'],['st_gram','gram'],['st_pound','pound']].forEach(([i,k])=>{const el=$(i);if(!el)return;el.textContent=ST[k]||'';el.style.display=ST[k]?'':'none'});
-  const gq=$('gquick');
-  if(gq){const gg=gramPrice(S.k);gq.innerHTML=gg?[1,2,5,10,20,50].map(w=>`<tr><td>${w} جرام</td><td class="n">${fmt(gg*w,0)}</td></tr>`).join(''):''}
-  /* the weight the visitor is holding, priced at every karat: someone weighing 10 grams sees all four
-     without going back up to the chips. Empty input means one gram, and the header says which. */
-  const gk=$('gkarat');
-  if(gk){
-    const w=+($('g')&&$('g').value)||1;
-    gk.innerHTML=KARATS.slice().sort((a,b)=>a-b).map(k=>{const p=gramPrice(k);return p?`<tr><td>عيار ${k}</td><td class="n">${fmt(p*w,0)}</td></tr>`:''}).join('');
-    const gh=$('gkhead');if(gh)gh.textContent=fmt(w,0)+' جرام بالسعر ده عند كل عيار:';
-  }
-  const gcn=$('gcalcnote');
-  if(gcn)gcn.textContent=g?('بسعر جرام عيار '+S.k+' اللي فوق ('+(useLocal()?'سعر السوق المحلي':'العالمي المحسوب')+'): '+fmt(g,0)+' جنيه للجرام، بدون مصنعية ولا دمغة.'):'اختار العيار من فوق الأول.';
   renderLocal();checkAlerts();
   if(window.GULF)GULF.render();
 }
@@ -591,12 +602,14 @@ function usdSrcNote(){
   const last=S.fx&&S.fx.length?S.fx[S.fx.length-1]:null;
   let t='الرسم: <b>سعر الدولار</b> USD/EGP من Frankfurter — سعر واحد في اليوم، مش شموع ساعة. ';
   t+=S.tf==='d'?'الخط نقطة لكل يوم مسجّل عند المصدر.':'الشموع متجمّعة من القيم اليومية: افتتاح الشمعة أول يوم فيها، وإغلاقها آخر يوم، وأعلاها وأقلها أعلى وأقل قيمة يومية جوّاها.';
-  if(last)t+=' آخر نقطة في الرسم هي آخر سعر يومي عند المصدر ('+AR(last.time)+')، والسعر الفوري اللي فوق من open.er-api.com فممكن يختلف عنها.';
+  if(last)t+=' آخر نقطة في الرسم هي آخر سعر يومي عند المصدر ('+AR(last.time)+')، و'+(marketState().open
+    ?'السعر الفوري اللي فوق من open.er-api.com فممكن يختلف عنها.'
+    :'الرقم اللي فوق هو آخر قراءة عند المصدر، لأن سوق الصرف مقفول.');
   return t;
 }
 /* the comparison tab draws two indexed lines, not gold candles */
 function cmpSrcNote(){
-  return 'الرسم: <b>مقارنة محسوبة</b> — جرام 21 بالجنيه (شموع Spot الذهب × الدولار اليومي) مقابل الدولار، والاتنين مبدوءين من 100 في أول الفترة، فالأرقام نسبة مش سعر. آخر نقطة في الاتنين هي تقييم النهاردة بالسعر الفوري.';
+  return 'الرسم: <b>مقارنة محسوبة</b> — جرام 21 بالجنيه (شموع Spot الذهب × الدولار اليومي) مقابل الدولار، والاتنين مبدوءين من 100 في أول الفترة، فالأرقام نسبة مش سعر. آخر نقطة في الاتنين هي '+(marketState().open?'تقييم النهاردة بالسعر الفوري.':'تقييم آخر إغلاق، لأن السوق مقفول.');
 }
 /* one note per tab, for the series that tab actually draws */
 function chartSrcNote(c){
@@ -887,7 +900,13 @@ function applyTheme(){document.documentElement.dataset.theme=S.theme;$('th').tex
 $('th').onclick=()=>{S.theme=S.theme==='light'?'dark':'light';applyTheme()};
 $('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){S.k=+k;render();wiRun()}};
 $('pm').onclick=e=>{const m=e.target.dataset.m;if(m&&!e.target.disabled){S.pm=m;render()}};
-$('g').oninput=render;if($('d'))$('d').oninput=render;
+$('camt').oninput=()=>{if(S.cm==='gold')render();else if(window.GULF)GULF.render()};
+$('cmode').onclick=e=>{const m=e.target.dataset.cm;if(!m||m===S.cm)return;S.cm=m;
+  document.querySelectorAll('#cmode button').forEach(b=>b.classList.toggle('on',b.dataset.cm===m));
+  /* 1000 dollars and 1000 grams are not the same question: the box starts empty in the new mode */
+  const box=$('camt');if(box)box.value='';
+  render();if(window.GULF)GULF.render()};
+if($('d'))$('d').oninput=render;
 $('rf').onclick=()=>{UI.retryN=0;refresh()};
 $('asset').onclick=e=>{const a=e.target.dataset.a;if(a){S.asset=a;drawChart()}};
 $('tf').onclick=e=>{const t=e.target.dataset.t;if(t){S.tf=t;drawChart()}};

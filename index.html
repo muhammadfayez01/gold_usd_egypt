@@ -181,7 +181,14 @@ footer{margin-top:30px;text-align:center}
 /* ---------- the headline card, and the footer as a scannable list ---------- */
 .bign.oz{font-size:clamp(2.1rem,7.5vw,3.8rem);margin:2px 0}
 .tabs.kar{justify-content:center;margin:12px 0 6px}
-.tabs.kar button{padding:5px 16px;border-radius:99px;font-weight:700;font-size:.86rem}
+.tabs.kar button{padding:6px 15px;border-radius:99px;font-weight:700;font-size:.86rem;display:inline-flex;align-items:center;gap:7px}
+.tabs.kar button small{font-size:.8rem;font-weight:700;opacity:.72;font-variant-numeric:tabular-nums}
+.tabs.kar button.on small{opacity:.85}
+.srcrow{justify-content:center;margin:0 0 10px}
+#calc .wi{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+#calc .gcur{justify-content:center}
+/* on a wide card the value starts at the card's own left edge instead of hugging the input */
+@media (min-width:601px){#calc .cval,#calc .cval .big{text-align:left}}
 .mkt{color:var(--gold);margin-top:6px;line-height:1.7}
 .mkt b{font-weight:700}
 #headline{padding:24px 14px 20px}
@@ -250,10 +257,12 @@ footer{margin-top:30px;text-align:center}
   </section>
   <!-- 1. الرقم الرئيسي: جرام 21 المصري، والعيارات تحته مباشرة -->
   <section class="card stage" id="headline">
+    <div class="row srcrow"><div class="seg" id="pm"><button type="button" data-m="local" class="on">سعر السوق المحلي</button><button type="button" data-m="global">السعر العالمي (محسوب)</button></div></div>
     <div class="lbl">جرام الذهب <span id="kl">عيار 21</span> في مصر</div>
     <div class="bign sknum" id="gram" data-sk="00,000"></div>
     <div class="tabs kar" id="tabs" aria-label="اختار العيار"></div>
     <div class="small" id="gramsub">&nbsp;</div>
+    <div class="note" id="pmnote"></div>
     <div class="small mkt" id="mktline"></div>
     <div class="story big2" id="st_gram"></div>
   </section>
@@ -292,43 +301,18 @@ footer{margin-top:30px;text-align:center}
     <div class="honest" id="locsrc"></div>
   </div>
 
-  <!-- 4. الحاسبتان جنب بعض -->
-  <div class="two">
-    <div class="card panel" id="gulf">
-      <h2>تحويل العملات للجنيه المصري</h2>
-      <div class="gcur" id="gcur" aria-label="اختار العملة"></div>
-      <div class="gconv">
-        <div class="gb"><label for="gamt" id="gamtl">المبلغ (دولار أمريكي)</label><input id="gamt" type="number" min="0" inputmode="decimal" placeholder="0"></div>
-        <div class="gsw" aria-hidden="true">⇄</div>
-        <div class="gb"><label for="gamtEgp">المبلغ (جنيه مصري)</label><input id="gamtEgp" type="number" min="0" inputmode="decimal" placeholder="0"></div>
-      </div>
-      <div class="grate" id="grate">&nbsp;</div>
-      <div class="note" id="gbank">دي <b>أسعار سوق</b> من مزوّد البيانات، مش سعر البنك المركزي المصري المنشور. مكتب الصرافة أو شركة التحويل بيحسبوا بسعرهم هم، فالمبلغ اللي هيوصلك ممكن يقل عن الرقم اللي فوق.</div>
-      <table class="gtbl"><thead><tr><th>العملة</th><th>السعر بالجنيه</th><th class="gchg" id="gchgh">التغير</th></tr></thead><tbody id="gtb"></tbody></table>
-      <div class="honest" id="gsrcline"></div>
-      <div class="honest" id="gchgnote">التغير ده محسوب من آخر قراءة محفوظة على جهازك، فبيظهر بعد ما تزور الصفحة تاني في يوم تاني. مش نصيحة استثمارية.</div>
+  <!-- 4. حاسبة واحدة: ذهب أو عملات -->
+  <div class="card panel" id="calc">
+    <div class="chead">
+      <h2>الحاسبة</h2>
+      <div class="seg" id="cmode"><button type="button" data-cm="gold" class="on">ذهب</button><button type="button" data-cm="fx">عملات</button></div>
     </div>
-
-    <div class="card panel" id="gcalc">
-      <h2>حاسبة الذهب</h2>
-      <div class="wi">
-        <div><label for="g">الجرامات (بالعيار المختار)</label><input id="g" type="number" min="0" inputmode="decimal" placeholder="0" aria-label="عدد الجرامات"></div>
-        <div><label>القيمة بالجنيه</label><div class="big" id="gres">--</div></div>
-      </div>
-      <div class="note" id="gcalcnote">بسعر الجرام اللي فوق، بدون مصنعية ولا دمغة.</div>
-      <table class="gqt"><thead><tr><th>وزن سريع</th><th>القيمة</th></tr></thead><tbody id="gquick"></tbody></table>
-      <div class="note" id="gkhead">&nbsp;</div>
-      <table class="gqt"><thead><tr><th>نفس الوزن عند كل عيار</th><th>القيمة</th></tr></thead><tbody id="gkarat"></tbody></table>
+    <div class="gcur" id="gcur" aria-label="اختار العملة"></div>
+    <div class="wi">
+      <div><label for="camt" id="camtl">الجرامات (بالعيار المختار)</label><input id="camt" type="number" min="0" inputmode="decimal" placeholder="0"></div>
+      <div class="cval"><label>القيمة بالجنيه</label><div class="big" id="cres">--</div></div>
     </div>
-  </div>
-
-  <!-- 5. جدول العيارات -->
-  <div class="card panel">
-    <h2>أسعار الجرام لكل العيارات</h2>
-    <table><thead><tr><th>العيار</th><th>سعر الجرام (جنيه)</th></tr></thead><tbody id="tb"></tbody></table>
-    <div class="honest" id="knote"></div>
-    <div class="row"><label>مصدر سعر الجرام والجنيه الذهب</label><div class="seg" id="pm"><button type="button" data-m="local" class="on">سعر السوق المحلي</button><button type="button" data-m="global">السعر العالمي (محسوب)</button></div></div>
-    <div class="note" id="pmnote"></div>
+    <div class="note" id="cnote">&nbsp;</div>
   </div>
 
   <div class="card panel" id="wi">
