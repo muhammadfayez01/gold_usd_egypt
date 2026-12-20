@@ -127,6 +127,8 @@ footer{margin-top:30px;text-align:center}
 .tbtn{padding:7px 12px}
 .stage{text-align:center;padding:26px 14px 22px;margin:14px 0 4px}
 .stage .lbl{font-size:.9rem;color:var(--mu);font-weight:600}
+.bignrow{display:flex;align-items:baseline;justify-content:center;gap:8px}
+.unit{font-size:.9rem;font-weight:700;color:var(--mu)}
 .bign{font-size:clamp(3.1rem,12vw,6.6rem);font-weight:900;line-height:1.05;direction:ltr;letter-spacing:-.02em;font-variant-numeric:tabular-nums;background:linear-gradient(180deg,#fff2c4,var(--gold) 60%,#c99a2a);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 26px rgba(240,194,75,.35));margin:4px 0}
 [data-theme=light] .bign{background:linear-gradient(180deg,#e0a91c,#a9780a);-webkit-background-clip:text;background-clip:text;filter:none}
 .hov{min-height:1.5em;font-size:.82rem;color:var(--teal);font-weight:600}
@@ -300,7 +302,7 @@ footer{margin-top:30px;text-align:center}
   <div class="two" id="anchors">
     <section class="card stage" id="ozcard">
       <div class="lbl">أونصة الذهب XAU/USD</div>
-      <div class="bign oz sknum" id="big" data-sk="00000000"></div>
+      <div class="bignrow"><div class="bign oz sknum" id="big" data-sk="00000000"></div><span class="unit">دولار</span></div>
       <div class="small" id="ozsub">&nbsp;</div>
       <div class="hov" id="hov">&nbsp;</div>
       <div class="chips" id="chips"></div>
@@ -312,7 +314,7 @@ footer{margin-top:30px;text-align:center}
 
   <div class="card panel">
     <div class="chead">
-      <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة $ <small class="pt" id="ptgold"></small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
+      <div class="seg" id="asset" role="tablist"><button data-a="gold" class="on">ذهب أونصة دولار <small class="pt" id="ptgold"></small></button><button data-a="gram">جرام 21 <small class="pt">محسوب</small></button><button data-a="usd">دولار / جنيه</button><button data-a="cmp">مقارنة</button></div>
       <div class="seg" id="tf" aria-label="مدة الشمعة"><button data-t="d" class="on">يومي</button><button data-t="w">أسبوعي</button><button data-t="m">شهري</button></div><div class="seg" id="cr" style="display:none"><button data-r="90">3 شهور</button><button data-r="180">6 شهور</button><button data-r="365" class="on">سنة</button><button data-r="0">الكل</button></div>
     </div>
     <div class="ohlc" id="ohlc">&nbsp;</div>

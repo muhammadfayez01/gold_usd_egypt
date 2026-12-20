@@ -236,8 +236,8 @@ const shown={};
 /* A price is written once, at its value. The old count-up passed through numbers that never existed
    at any instant (5,796 on the way to 5,800), and a page whose whole claim is that its numbers are
    true cannot print a number it never was. */
-function setNum(id,v,d,pre=''){const el=$(id);if(v==null||!el)return;el.classList.remove('sk','sknum');
-  shown[id]=v;el.textContent=pre+fmt(v,d)}
+function setNum(id,v,d,pre='',suf=''){const el=$(id);if(v==null||!el)return;el.classList.remove('sk','sknum');
+  shown[id]=v;el.textContent=pre+fmt(v,d)+suf}
 function arrow(c,p){if(p==null||c===p)return '';return c>p?'<span class="up">▲</span> ':'<span class="down">▼</span> '}
 function arrowNode(c,p){if(p==null||c===p||!(c>p)&&!(c<p))return '';const up=c>p,sp=document.createElement('span');sp.className=up?'up':'down';sp.textContent=up?'▲ ':'▼ ';return sp}
 /* A chip is the smallest form of a fact that used to be a sentence: the change, or the state of the
@@ -321,7 +321,7 @@ function renderChips(){
      move since the first of the month — each as a chip, no sentence */
   const och=[];
   if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
-  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small><span dir="ltr">$'+fmt(ST.hi90,0)+'</span>'});
+  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+fmt(ST.hi90,0)+' دولار'});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
   /* the ounce's own reading: closed says closed with the last close, open says when the quote arrived */
   if(closed&&lastBarDate())och.push({t:'مقفول · آخر إغلاق '+AR(lastBarDate()),cls:'state'});
@@ -569,8 +569,8 @@ let ST={};
 function render(){
   const mkt=marketState(),ozv=spotNow();
   setNum('usd',S.usd,2);
-  setNum('oz',ozv,2,'$');
-  if(!hovering)setNum('big',ozv,2,'$');
+  setNum('oz',ozv,2);
+  if(!hovering)setNum('big',ozv,2);
   /* the ounce in pounds: a number, not a sentence */
   const ozEl=$('ozsub');if(ozEl)ozEl.textContent=ozv&&S.usd?'≈ '+fmt(ozv*S.usd,0)+' جنيه':'';
   $('kl').textContent='عيار '+S.k;
@@ -602,10 +602,10 @@ function render(){
   $('tabs').innerHTML=KARATS.map(k=>{const p=gramPrice(k);return `<button type="button" class="${k===S.k?'on':''}" data-k="${k}">عيار ${k}${p!=null?' <small>· '+fmt(p,0)+'</small>':''}</button>`}).join('');
   /* the ticker says a number only once it exists: a missing one is not "--", it is simply not said yet */
   const ozn=spotNow();
-  const tparts=[];if(ozn!=null)tparts.push('XAU/USD $'+fmt(ozn));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
+  const tparts=[];if(ozn!=null)tparts.push('XAU/USD '+fmt(ozn));if(S.usd!=null)tparts.push('USD/EGP '+fmt(S.usd));const tk21=gramPrice(21);if(tk21!=null)tparts.push('21K GRAM EGP '+fmt(tk21,0));
   const tk='MF INDEX<i>✦</i>'+tparts.map(p=>p+'<i>✦</i>').join('')+'NUMBERS TELL STORIES<i>✦</i>';
   $('tk').innerHTML=tk+tk;
-  if(ozn&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU $${fmt(ozn,2)} • USD/EGP ${fmt(S.usd,2)} •`;
+  if(ozn&&S.usd)$('sealtxt').textContent=`MOHAMED FAYEZ • NUMBERS TELL STORIES • XAU ${fmt(ozn,2)} • USD/EGP ${fmt(S.usd,2)} •`;
   renderMethod();
   renderLocal();renderChips();
   if(window.GULF)GULF.render();
@@ -771,24 +771,24 @@ function onCross(p){
     const a=p.seriesData.get(list[0]),b=p.seriesData.get(list[1]);
     $('ohlc').innerHTML=`<span style="color:${css('--gold')}">ذهب 21: <b>${a?fmt(a.value,1):'--'}</b></span><span style="color:${css('--teal')}">دولار: <b>${b?fmt(b.value,1):'--'}</b></span>`;return}
   const v=has?p.seriesData.get(list[0]):null;showOhlc(v||lastBar());
-  if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent='$'+fmt(c,2);
+  if(S.asset==='gold'&&has&&v){hovering=true;const c=v.close!=null?v.close:v.value;$('big').textContent=fmt(c,2);
     /* the pound figure beside the ounce is that candle's own ounce, not today's: two numbers printed
        together have to agree arithmetically */
     const os=$('ozsub');if(os)os.textContent=S.usd?'≈ '+fmt(c*S.usd,0)+' جنيه':'';
     const t=typeof p.time==='string'?p.time:(p.time.year+'-'+String(p.time.month).padStart(2,'0')+'-'+String(p.time.day).padStart(2,'0'));
     $('hov').textContent='سعر إغلاق Spot الذهب يوم '+AR(t)+(marketState().open&&S.oz?' ('+sgn(pct(c,S.oz))+' للسعر الحي)':'')}
-  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent='$'+fmt(spotNow(),2);
+  else if(hovering){hovering=false;$('hov').innerHTML='&nbsp;';$('big').textContent=fmt(spotNow(),2);
     const os=$('ozsub');if(os){const o=spotNow();os.textContent=o&&S.usd?'≈ '+fmt(o*S.usd,0)+' جنيه':''}}
 }
 function showOhlc(b){
   const el=$('ohlc');if(!b||!cur){el.innerHTML='&nbsp;';return}
-  const f=v=>cur.pre+fmt(v,cur.dec);
+  const f=v=>fmt(v,cur.dec);
   if(b.open!=null){
     /* the same call the day chip uses, so the % under the chart and the chip are one number */
     const i=cur.data?cur.data.findIndex(x=>x.time===b.time):-1;
     const ch=i>0?changeVsPrev(cur.data,i):(b.close-b.open)/b.open*100;
     const win=S.tf==='w'?' (أسبوع)':S.tf==='m'?' (شهر)':'';
-    el.innerHTML=`<span class="ohl">آخر شمعة</span><span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b></span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%${win}</span>`}
+    el.innerHTML=`<span class="ohl">آخر شمعة</span><span>O <b>${f(b.open)}</b></span><span>H <b>${f(b.high)}</b></span><span>L <b>${f(b.low)}</b></span><span>C <b>${f(b.close)}</b>${cur.unit?' <span class="ohl">'+cur.unit+'</span>':''}</span><span class="${ch>=0?'up':'down'}">${ch>=0?'+':''}${fmt(ch,2)}%${win}</span>`}
   else el.innerHTML=`<span><b>${f(b.value)}</b></span>`;
 }
 /* The last point of any series is the live number the page shows, never a stale close. If the
@@ -817,7 +817,7 @@ function changeVsPrev(d,i){const b=d&&d[i],p=d&&i>0?d[i-1]:null;if(!b)return nul
   return b.open!=null?pct(b.open,b.close):null}
 function seriesData(){
   const a=S.asset,tf=S.tf;
-  if(a==='gold')return {kind:'candle',data:aggregate(GOLD(),tf),dec:2,pre:'$'};
+  if(a==='gold')return {kind:'candle',data:aggregate(GOLD(),tf),dec:2,pre:'',unit:'دولار'};
   if(a==='gram')return {kind:'candle',data:patchLive(aggregate(GRAM,tf),nowGram()),dec:0,pre:''};
   if(a==='usd'){if(tf==='d')return {kind:'line',data:S.fx,dec:3,pre:''};
     const f=S.fx.map(x=>({time:x.time,open:x.value,high:x.value,low:x.value,close:x.value}));
@@ -880,7 +880,7 @@ function drawChart(){
   visKey=visKeyNow;
   for(const s of list)chart.removeSeries(s);list=[];hovering=false;$('hov').innerHTML='&nbsp;';
   /* one number format on the page: the pill and the axis print the same way the cards do */
-  const fmtPrice=v=>cur.pre+fmt(v,cur.dec);
+  const fmtPrice=v=>fmt(v,cur.dec)+(cur.unit?' '+cur.unit:'');
   chart.applyOptions({localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy',priceFormatter:fmtPrice}});
   const pf={type:'custom',formatter:fmtPrice,minMove:Math.pow(10,-cur.dec)};
   const up=css('--up'),dn=css('--down');
