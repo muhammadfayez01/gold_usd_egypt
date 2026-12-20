@@ -280,15 +280,18 @@ function renderPremium(){
   const gK=(o&&S.usd)?o/OZ_G*S.usd*k/24:null;
   if(locK==null||!(gK>0)){
     el.textContent='—';
-    if(h)h.textContent='علاوة MF';
+    if(h)h.textContent='مؤشر MF';
     if(sub)sub.textContent=LOCAL.ok?'الفرق محتاج سعر العالمي في نفس اللحظة.':'الفرق محتاج سعر السوق المحلي.';
     return}
   const lr=Math.round(locK), gr=Math.round(gK);
   const p=(lr-gr)/gr*100;
   el.classList.remove('sk','sknum');
   el.textContent=sgn(p);
-  if(h)h.textContent=p>=0?'علاوة MF':'الفرق عن العالمي';
-  if(sub)sub.textContent='المحلي '+fmt(lr,0)+' · العالمي '+fmt(gr,0)+' للجرام عيار '+k;
+  /* the card is the index's, not the phenomenon's: the title never changes. The line under the figure
+     says what the figure is and nothing else — both prices it is measured from are already on the page,
+     and printing them here said the same two numbers a third time. */
+  if(h)h.textContent='مؤشر MF';
+  if(sub)sub.textContent=p>=0?'علاوة السوق المحلي على العالمي':'فرق السوق المحلي عن العالمي';
 }
 function renderChips(){
   const mkt=marketState(),fx=fxState();
