@@ -196,8 +196,8 @@ function renderLocal(){
   const ageTxt=ageH>=1.5?`منذ ${Math.round(ageH)} ساعة`:`منذ ${Math.max(1,Math.round(ageH*60))} دقيقة`;
   const rows=LOCAL.sellers.slice().sort((x,y)=>x.sell-y.sell).slice(0,6).map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${fmt(x.sell,0)}</td><td class="n">${fmt(x.buy,0)}</td></tr>`).join('');
   b.innerHTML=`<div class="res">
-   <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">${LOCAL.buySeller?'من '+esc(LOCAL.buySeller)+' · ':''}الفرق عن العالمي <b class="${gb>=0?'up':'down'}">${sgn(gb)}</b></div></div>
-   <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">${LOCAL.sellSeller?'عند '+esc(LOCAL.sellSeller)+' · ':''}الفرق عن العالمي <b class="${gs>=0?'up':'down'}">${sgn(gs)}</b></div></div>
+   <div class="win"><h3>لو بتشتري (أحسن سعر)</h3><div class="v">${fmt(LOCAL.buy,0)} جنيه</div><div class="small">${LOCAL.buySeller?'من '+esc(LOCAL.buySeller):''}</div></div>
+   <div><h3>لو بتبيع (أحسن سعر)</h3><div class="v">${fmt(LOCAL.sell,0)} جنيه</div><div class="small">${LOCAL.sellSeller?'عند '+esc(LOCAL.sellSeller):''}</div></div>
    <div><h3>العالمي المحسوب (نفس اللحظة)</h3><div class="v">${fmt(globRef,0)} جنيه</div><div class="small">سعر مرجعي بدون فرق السوق</div></div></div>
    ${rows?`<table style="margin-top:8px"><thead><tr><th>التاجر</th><th>تدفع لو بتشتري</th><th>بتاخد لو بتبيع</th></tr></thead><tbody>${rows}</tbody></table>`:''}`;
   if(src)src.innerHTML=`المصدر: <a href="https://getdaleelak.com" target="_blank" rel="noopener" style="color:var(--teal)">دليلك (getdaleelak.com)</a> · آخر ملاحظة ${clockStamp(LOCAL.at.getTime())} (${ageTxt}). سعر تجار للجرام <b>بدون مصنعية ولا دمغة</b>، وسعر الصاغة في المحل ممكن يختلف. مؤشر للاسترشاد، مش عرض بيع.`;
@@ -268,6 +268,28 @@ function chipHTML(c){return c?`<span class="chip ${c.cls||''}" dir="rtl">${c.t}<
    once it is older, because a bare "2:02" on a reading from yesterday reads as fresh */
 const dayISO=ms=>{const c=cairoNow(ms);return c.y+'-'+String(c.mo).padStart(2,'0')+'-'+String(c.d).padStart(2,'0')};
 const readStamp=ms=>{const a=dayISO(ms),b=dayISO(Date.now());return a===b?clockTime(ms):AR(a)+' '+clockTime(ms)};
+/* The premium: the local market price over the computed global price at the selected karat, as a
+   percentage. Both sides scale with the karat, so the figure is the market's, not the karat's — it is
+   recomputed anyway, because the line under it names the karat it was measured at. The percentage is
+   computed from the two prices as printed, so a reader who divides them gets this number back. */
+function renderPremium(){
+  const el=$('prem'),sub=$('premsub'),h=$('premh');
+  if(!el)return;
+  const k=S.k, o=spotNow();
+  const locK=LOCAL.ok?LOCAL.buy*k/21:null;
+  const gK=(o&&S.usd)?o/OZ_G*S.usd*k/24:null;
+  if(locK==null||!(gK>0)){
+    el.textContent='—';
+    if(h)h.textContent='علاوة MF';
+    if(sub)sub.textContent=LOCAL.ok?'الفرق محتاج سعر العالمي في نفس اللحظة.':'الفرق محتاج سعر السوق المحلي.';
+    return}
+  const lr=Math.round(locK), gr=Math.round(gK);
+  const p=(lr-gr)/gr*100;
+  el.classList.remove('sk','sknum');
+  el.textContent=sgn(p);
+  if(h)h.textContent=p>=0?'علاوة MF':'الفرق عن العالمي';
+  if(sub)sub.textContent='المحلي '+fmt(lr,0)+' · العالمي '+fmt(gr,0)+' للجرام عيار '+k;
+}
 function renderChips(){
   const mkt=marketState(),fx=fxState();
   const closed=!mkt.open;
@@ -301,9 +323,11 @@ function renderChips(){
     ?{t:'محسوب من إغلاق '+AR(lastBarDate()),cls:'state'}
     :{t:'محسوب من السعر الفوري',cls:'state'});
   const h=$('hchips');if(h)h.innerHTML=hc.map(chipHTML).join('');
-  /* the dollar: the change, then the reading time, which the market state changes the wording of */
+  /* the dollar card is gone: its price is in the top strip and in the converter. What that card held
+     that neither of them says is the gap between the local price and the global one, so the card now
+     carries the premium, and it keeps the reading time because the number is only as fresh as its legs. */
+  renderPremium();
   const uc=[];
-  if(ST.usd30!=null)uc.push({t:'<small>30 يوم</small>'+sgn(ST.usd30),cls:ST.usd30>=0?'up':'down'});
   if(S.usdAt)uc.push({t:(fx.open?'آخر قراءة ':'السوق مقفول · آخر قراءة ')+readStamp(S.usdAt.getTime()),cls:fx.open?'':'state'});
   const u=$('uchips');if(u)u.innerHTML=uc.map(chipHTML).join('');
   /* the gold pound is eight grams of whatever the gram card is showing, so its change comes from the
@@ -568,7 +592,6 @@ function recomputeStories(){buildGoldSeries();if(S.gold&&S.gold.length>35&&S.fx&
 let ST={};
 function render(){
   const mkt=marketState(),ozv=spotNow();
-  setNum('usd',S.usd,2);
   setNum('oz',ozv,2);
   if(!hovering)setNum('big',ozv,2);
   /* the ounce in pounds: a number, not a sentence */
