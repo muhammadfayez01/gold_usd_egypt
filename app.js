@@ -753,6 +753,35 @@ function tickLabel(time,type){
   if(S.tf==='d')return '';
   return d+' '+AR_MONTHS[m-1];
 }
+/* the last-price pill is drawn on the price axis, so the tick label at that height would show a
+   second number under it: the band is the pill's own height in price units, and any tick inside it
+   prints nothing. It is recomputed whenever the visible window moves. */
+let axisHide=null,axisLast=null,axisFmt=null;
+function refreshAxisBand(){
+  axisHide=null;
+  if(!chart||!cur||cur.kind==='cmp'||!cur.data||!cur.data.length)return;
+  const lr=chart.timeScale().getVisibleLogicalRange();if(!lr)return;
+  const d=cur.data,n=d.length;
+  const a=Math.max(0,Math.floor(lr.from)),b=Math.min(n-1,Math.ceil(lr.to));
+  if(b<=a)return;
+  let lo=Infinity,hi=-Infinity;
+  for(let i=a;i<=b;i++){const x=d[i];
+    const hv=x.high!=null?x.high:(x.value!=null?x.value:x.close);
+    const lv=x.low!=null?x.low:(x.value!=null?x.value:x.close);
+    if(hv>hi)hi=hv;if(lv<lo)lo=lv}
+  const last=d[n-1],p=last.close!=null?last.close:last.value;
+  if(p==null||!isFinite(lo)||!isFinite(hi)||hi<=lo)return;
+  /* the pixel scale comes from the series itself: two prices one point apart give the points per
+     pixel, so the band is exactly the pill's height however the price scale is zoomed */
+  const ser=list[0];
+  let perPx=0;
+  if(ser){const y1=ser.priceToCoordinate(p),y2=ser.priceToCoordinate(p+1);
+    if(y1!=null&&y2!=null&&y1!==y2)perPx=1/Math.abs(y2-y1)}
+  if(!perPx){const h=($('chart')||{}).clientHeight||380;perPx=(hi-lo)/h}
+  const half=20*perPx;
+  axisLast=p;
+  axisHide=[p-half,p+half];
+}
 function ensureChart(){
   if(chart)return;
   if(!window.LightweightCharts){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل مكتبة الرسم';return}
@@ -760,6 +789,10 @@ function ensureChart(){
     localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy'},
     crosshair:{mode:0,vertLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'},horzLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'}}},cTheme()));
   chart.timeScale().applyOptions({tickMarkFormatter:tickLabel});
+  chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{
+    refreshAxisBand();
+    if(axisFmt)chart.applyOptions({localization:{priceFormatter:axisFmt}});
+  });
   chart.subscribeCrosshairMove(onCross);
 }
 function lastBar(){return cur&&cur.data&&cur.data.length?cur.data[cur.data.length-1]:null}
@@ -879,9 +912,18 @@ function drawChart(){
   const vis=visKeyNow===visKey?chart.timeScale().getVisibleLogicalRange():null;
   visKey=visKeyNow;
   for(const s of list)chart.removeSeries(s);list=[];hovering=false;$('hov').innerHTML='&nbsp;';
-  /* one number format on the page: the pill and the axis print the same way the cards do */
+  /* the pill carries the unit word; the axis ticks do not repeat it on every line, and no tick label
+     sits under the pill where it would show a second number through it */
   const fmtPrice=v=>fmt(v,cur.dec)+(cur.unit?' '+cur.unit:'');
-  chart.applyOptions({localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy',priceFormatter:fmtPrice}});
+  const fmtAxis=v=>{
+    /* the last price keeps its pill, unit and all; every other tick inside the pill's band is
+       dropped so no second number shows through the pill */
+    if(axisLast!=null&&Math.abs(v-axisLast)<1e-6)return fmtPrice(v);
+    if(axisHide&&v>axisHide[0]&&v<axisHide[1])return '';
+    return fmt(v,cur.dec);
+  };
+  axisFmt=fmtAxis;
+  chart.applyOptions({localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy',priceFormatter:fmtAxis}});
   const pf={type:'custom',formatter:fmtPrice,minMove:Math.pow(10,-cur.dec)};
   const up=css('--up'),dn=css('--down');
   if(cur.kind==='candle'){
@@ -907,6 +949,8 @@ function drawChart(){
   if(vis&&cur.kind!=='cmp'&&n>2){const to=Math.min(vis.to,n+3);chart.timeScale().setVisibleLogicalRange({from:Math.max(0,Math.min(vis.from,to-5)),to})}
   else if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
   const gsr=$('gsrc');if(gsr)gsr.innerHTML=chartSrcNote(cur);
+  /* the window is set above, so the pill's height in price units is known only now */
+  refreshAxisBand();chart.applyOptions({localization:{priceFormatter:fmtAxis}});
   if(cur.kind==='cmp'){cur.data=[]; cur.data=cur.g}
   showOhlc(cur.kind==='cmp'?null:lastBar());
   if(cur.kind==='cmp')$('ohlc').innerHTML='&nbsp;';
