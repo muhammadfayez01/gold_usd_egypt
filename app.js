@@ -855,9 +855,12 @@ function tickLabel(time,type){
   if(!text||!chart)return text;
   const x=chart.timeScale().timeToCoordinate(time);
   if(x==null)return text;
-  const half=axisTextWidth(text)/2,box=$('chart');
-  if(!box)return text;
-  return (x-half<1||x+half>box.clientWidth-1)?'':text;
+  const box=$('chart');if(!box)return text;
+  /* the price scale is drawn over the right end of the axis, so the axis really ends where the price
+     scale begins: a label that runs past it is covered by it, not printed */
+  const right=box.clientWidth-(chart.priceScale('right').width()||0);
+  const half=axisTextWidth(text)/2;
+  return (x-half<1||x+half>right-2)?'':text;
 }
 /* the last-price pill is drawn on the price axis, so the tick label at that height would show a
    second number under it: the band is the pill's own height in price units, and any tick inside it
