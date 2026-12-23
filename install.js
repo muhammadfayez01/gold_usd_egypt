@@ -78,19 +78,18 @@ function closeSheet(){
   try{btn.focus()}catch(e){}
 }
 
-btn.addEventListener('click',async()=>{
+btn.addEventListener('click',()=>{
   if(deferred){
     const d=deferred;
-    deferred=null;
+    deferred=null;                             /* one prompt per event: the button cannot ask twice */
     try{
-      d.prompt();
-      const c=await d.userChoice;
-      hide();                                  /* accepted: gone for good; dismissed: no dead button */
-      if(c&&c.outcome==='accepted')return;
-    }catch(e){
-      hide();
-      return;
-    }
+      const p=d.prompt();                      /* opens Chrome's own install dialog, in this gesture */
+      if(p&&p.catch)p.catch(()=>{});
+    }catch(e){}
+    /* The dialog is the browser's now. Whether the visitor installs or cancels is between them and
+       Chrome, so the button has done its job and steps out either way; a later visit that is still
+       installable brings Chrome's event back. */
+    hide();
     return;
   }
   if(isIOS){ openSheet(); return; }

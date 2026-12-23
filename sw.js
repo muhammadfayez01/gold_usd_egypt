@@ -1,5 +1,5 @@
 // Bump VERSION on every release. A changed sw.js makes the browser install the new worker.
-const VERSION = '2026-12-23.7';
+const VERSION = '2026-12-23.8';
 const CACHE = 'gold-usd-' + VERSION;
 const SHELL = ['./', './index.html', './lwc.js', './i18n.js', './app.js', './gulf.js', './sw-reg.js', './install.js', './spot-daily.json', './manifest.json', './apple-touch-icon.png', './icon-v2-192.png', './icon-v2-512.png', './icon-192.png', './icon-512.png'];
 
