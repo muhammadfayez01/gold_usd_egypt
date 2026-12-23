@@ -261,6 +261,24 @@ footer{margin-top:30px;text-align:center}
  .grate .gdot{display:none}
 }
 
+/* ---------- PWA install: the header button and its iOS steps sheet ---------- */
+.inst{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:.82rem;font-weight:800;color:var(--gold);border:1px solid rgba(240,194,75,.5);background:linear-gradient(135deg,rgba(240,194,75,.16),rgba(25,211,197,.12));box-shadow:0 0 16px rgba(240,194,75,.16);animation:instglow 2.8s ease-in-out infinite}
+.inst:hover{border-color:var(--gold);box-shadow:0 0 22px rgba(240,194,75,.42)}
+.inst .ic{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.inst[hidden]{display:none}
+@keyframes instglow{50%{box-shadow:0 0 24px rgba(240,194,75,.4)}}
+@media (prefers-reduced-motion:reduce){.inst{animation:none}}
+.ish{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,10,14,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:ishin .2s ease-out}
+.ish[hidden]{display:none}
+@keyframes ishin{from{opacity:0}}
+.ishcard{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 24px 70px -22px #000}
+.ishcard h2{margin:0;font-size:1rem;font-weight:800;color:var(--tx)}
+.ishcard ol{margin:10px 0 0;padding-inline-start:20px;font-size:.86rem;line-height:1.75;color:var(--tx)}
+.ishcard li{margin:4px 0}
+.ishcard li b{color:var(--gold);font-weight:800}
+.ishnote{margin:12px 0 0;font-size:.78rem;color:var(--mu)}
+.ishclose{margin-top:14px;width:100%;font-weight:800;border:0;background:linear-gradient(135deg,var(--teal),var(--teal2));color:var(--ontxt)}
+[data-theme=light] .ish{background:rgba(8,24,28,.5)}
 /* ---------- English (LTR): the same page, mirrored ---------- */
 .lng{padding:7px 12px;font-size:.82rem;font-weight:700;letter-spacing:.02em}
 [dir=ltr] .val,[dir=ltr] .big,[dir=ltr] .res .v{text-align:left}
@@ -290,7 +308,16 @@ footer{margin-top:30px;text-align:center}
 <div class="wrap">
   <div class="top">
     <div class="status"><span class="dot" id="dot"></span><span id="st"></span></div>
-    <span style="display:flex;gap:8px"><button id="th" class="toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">☀</button><button id="lang" class="lng" type="button" data-noi18n="1">English</button><button id="rf" type="button">تحديث الآن</button></span>
+    <span style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button id="inst" class="inst" type="button" hidden data-noi18n="1" aria-label="ثبّت MF Index على جهازك" title="ثبّت MF Index على جهازك"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11"/><path d="M8 10l4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg><span id="instl">تثبيت</span></button><button id="th" class="toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">☀</button><button id="lang" class="lng" type="button" data-noi18n="1">English</button><button id="rf" type="button">تحديث الآن</button></span>
+  </div>
+
+  <div class="ish" id="instsheet" role="dialog" aria-modal="true" aria-labelledby="isht" hidden data-noi18n="1">
+    <div class="ishcard">
+      <h2 id="isht">ثبّت MF Index على شاشتك</h2>
+      <ol id="ishsteps"><li>اضغط زر <b>المشاركة</b> في شريط سفاري اللي تحت.</li><li>اختار <b>إضافة إلى الشاشة الرئيسية</b>.</li><li>اضغط <b>إضافة</b> اللي فوق.</li></ol>
+      <p class="ishnote" id="ishnote">بعدها هتلاقي أيقونة MF Index على شاشتك، وتفتح كتطبيق لوحده من غير شريط المتصفح.</p>
+      <button class="ishclose" id="ishclose" type="button">تم</button>
+    </div>
   </div>
 
   <div class="mfx" id="mfx" role="status" aria-live="polite" aria-atomic="true">
@@ -415,5 +442,6 @@ footer{margin-top:30px;text-align:center}
 <script src="app.js"></script>
 <script src="gulf.js"></script>
 <script src="sw-reg.js"></script>
+<script src="install.js"></script>
 </body>
 </html>
