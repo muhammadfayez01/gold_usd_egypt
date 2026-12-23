@@ -18,7 +18,6 @@ const ishclose=document.getElementById('ishclose');
 const T={
   ar:{
     btn:'تثبيت',
-    aria:'ثبّت MF Index على جهازك',
     title:'ثبّت MF Index على شاشتك',
     safariFirst:'افتح MF Index في <b>سفاري</b> الأول: المتصفحات التانية على الآيفون مش بتضيفه للشاشة.',
     steps:['اضغط زر <b>المشاركة</b> في شريط سفاري اللي تحت.',
@@ -29,7 +28,6 @@ const T={
   },
   en:{
     btn:'Install',
-    aria:'Install MF Index on your device',
     title:'Install MF Index on your home screen',
     safariFirst:'Open MF Index in <b>Safari</b> first: other browsers on iPhone cannot add it.',
     steps:['Tap the <b>Share</b> button in Safari\'s bottom bar.',
@@ -52,11 +50,13 @@ const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==='MacIntel'&&navig
 const iosSafari=isIOS&&!/CriOS|FxiOS|EdiOS|OPiOS|mercury|GSA/i.test(ua);
 let deferred=null;
 
+/* No aria-label or title on the button: the language layer re-applies its own cached copy of any
+   attribute it watches, so a label set here would snap back to the first language it saw. The name
+   comes from the button's own text instead (the label plus the "MF Index" suffix), which follows
+   the page language with the rest of the text. */
 function paint(){
   const t=T[L()];
   lbl.textContent=t.btn;
-  btn.setAttribute('aria-label',t.aria);
-  btn.setAttribute('title',t.aria);
   isht.textContent=t.title;
   const list=(isIOS&&!iosSafari)?['<li>'+t.safariFirst+'</li>'].concat(t.steps.map(s=>'<li>'+s+'</li>')).join(''):t.steps.map(s=>'<li>'+s+'</li>').join('');
   ishsteps.innerHTML=list;
