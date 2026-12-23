@@ -260,6 +260,28 @@ footer{margin-top:30px;text-align:center}
  .grate .gr{display:block}
  .grate .gdot{display:none}
 }
+
+/* ---------- English (LTR): the same page, mirrored ---------- */
+.lng{padding:7px 12px;font-size:.82rem;font-weight:700;letter-spacing:.02em}
+[dir=ltr] .val,[dir=ltr] .big,[dir=ltr] .res .v{text-align:left}
+[dir=ltr] td,[dir=ltr] th{text-align:left}
+[dir=ltr] .method{text-align:left}
+[dir=ltr] .method .sumtxt{text-align:left}
+[dir=ltr] .method .story{text-align:left}
+[dir=ltr] .chip small{margin-left:0;margin-right:6px}
+[dir=ltr] .pt{margin-right:0;margin-left:3px}
+[dir=ltr] .gtbl .gcode{margin-right:0;margin-left:6px}
+[dir=ltr] .gcur button small{margin-right:0;margin-left:5px}
+[dir=ltr] .toast button{float:right;margin-right:0;margin-left:8px}
+[dir=ltr] .cur{direction:ltr;margin-inline-start:0;margin-inline-end:.28em}
+[dir=ltr] .b1{right:auto;left:-80px}
+[dir=ltr] .b2{left:auto;right:-140px}
+[dir=ltr] .b3{right:auto;left:15%}
+[dir=ltr] .card:before{background:linear-gradient(270deg,transparent,var(--teal),transparent)}
+@media (min-width:601px){[dir=ltr] #calc .cval,[dir=ltr] #calc .cval .big{text-align:right}}
+[dir=ltr] .tag{animation:none;clip-path:none}
+@media (max-width:600px){[dir=ltr] .seg{flex-wrap:wrap}[dir=ltr] .seg button{flex:1 1 auto;white-space:nowrap;font-size:.76rem}}
+[dir=ltr] .bignrow{flex-direction:row-reverse}
 </style>
 </head>
 <body>
@@ -268,7 +290,7 @@ footer{margin-top:30px;text-align:center}
 <div class="wrap">
   <div class="top">
     <div class="status"><span class="dot" id="dot"></span><span id="st"></span></div>
-    <span style="display:flex;gap:8px"><button id="th" class="toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">☀</button><button id="rf" type="button">تحديث الآن</button></span>
+    <span style="display:flex;gap:8px"><button id="th" class="toggle" type="button" aria-label="تبديل الوضع الفاتح والداكن">☀</button><button id="lang" class="lng" type="button" data-noi18n="1">English</button><button id="rf" type="button">تحديث الآن</button></span>
   </div>
 
   <div class="mfx" id="mfx" role="status" aria-live="polite" aria-atomic="true">
@@ -382,82 +404,13 @@ footer{margin-top:30px;text-align:center}
 
     <details class="method" id="method">
       <summary><span class="sumtxt"><span class="sumt">طريقة الحساب والمصادر</span><span class="sums">إزاي بنحسب كل رقم، ومن فين جبناه</span></span><span class="chev" aria-hidden="true">▾</span></summary>
-      <div class="mbody">
-
-        <h3>إزاي بنحسب</h3>
-        <ul>
-          <li>جرام 21 العالمي = الأونصة ÷ 31.1035 × الدولار × (21 ÷ 24). ده حسابنا، مش سعر رسمي من البنك.</li>
-          <li>الجنيه الذهب = 8 × سعر الجرام المعروض.</li>
-          <li>شموع الجرام والمقارنة محسوبة من Spot الذهب والدولار اليومي.</li>
-        </ul>
-
-        <h3>الأرقام بالتفصيل</h3>
-        <ul>
-          <li>الأونصة: أعلى 90 يوم <span id="m_hi90">—</span> دولار يوم <span id="m_hi90d">—</span>، وأقل سعر <span id="m_lo90">—</span> دولار يوم <span id="m_lo90d">—</span>. الاتنين من عقود COMEX مش Spot.</li>
-          <li>من أول الشهر <span id="m_mtd">—</span>، وآخر 30 يوم <span id="m_oz30">—</span>.</li>
-          <li>الجرام المحسوب <span id="m_gram30">—</span> في 30 يوم، وده حاصل ضرب الذهب (<span id="m_oz30b">—</span>) في الدولار (<span id="m_usd30">—</span>). والجنيه الذهب <span id="m_poundD">—</span> جنيه.</li>
-        </ul>
-
-        <h3>الرسم</h3>
-        <ul>
-          <li>Spot الذهب اليومي من xaus.com، وقبل 24 نوفمبر 2026 من عقود COMEX.</li>
-          <li>الافتتاح = إغلاق اليوم السابق، والمصدر مش بيوفر افتتاح.</li>
-          <li>سطر O/H/L/C اللي فوق الشارت لآخر شمعة بس. العلامات (أعلى/أدنى/أكبر حركة) محسوبة من الشموع الظاهرة، مش أخبار.</li>
-        </ul>
-
-        <h3>المحلي والعالمي</h3>
-        <ul>
-          <li>«السوق المحلي» = أحسن سعر شراء عند التجار لعيار 21، والعيارات التانية بنسبة النقاء.</li>
-          <li>«العالمي المحسوب» = الأونصة ÷ 31.1035 × الدولار × (العيار ÷ 24)، بدون مصنعية.</li>
-        </ul>
-
-        <h3>السوق المحلي والتجار</h3>
-        <ul>
-          <li>دليلك (getdaleelak.com)، سعر تجار للجرام بدون مصنعية ولا دمغة، وسعر المحل ممكن يختلف.</li>
-          <li>فرق الشراء عن العالمي النهاردة <span id="m_gapToday">—</span>، ومتوسط آخر 30 يوم <span id="m_gapAvg">—</span> (أدنى <span id="m_gapMin">—</span> وأعلى <span id="m_gapMax">—</span>).</li>
-          <li>آخر ملاحظة من المصدر <span id="m_locAt">—</span>.</li>
-        </ul>
-
-        <h3>حاسبة العملات</h3>
-        <ul>
-          <li>الدولار هو رقم الدولار اللي فوق، والخليج سعر متقاطع معاه من نفس قراءة المصدر، ودي أسعار سوق مش سعر البنك المركزي المنشور.</li>
-          <li>الصندوق اللي بتكتب فيه هو المصدر والتاني بيتحسب منه، فمفيش انزلاق في الرجوع.</li>
-        </ul>
-
-        <h3>حاسبة الماضي</h3>
-        <ul>
-          <li>بسعر إغلاق اليوم المختار: ذهب Spot من xaus.com + الدولار اليومي من Frankfurter، والقيمة بسعر العالم المحسوب.</li>
-          <li>قبل 24 نوفمبر 2026 الشموع من عقود COMEX، والنتيجة بتقول كده لو التاريخ قبل الحد ده.</li>
-          <li>بدون مصنعية ولا رسوم، واللي حصل في الماضي مش ضمان للمستقبل.</li>
-        </ul>
-
-        <h3>مصادر البيانات</h3>
-        <ul>
-          <li>أونصة الذهب اللحظية: gold-api.com.</li>
-          <li>الدولار: ExchangeRate-API.</li>
-          <li>الدولار اليومي: Frankfurter، متوسط مرجّح لأسعار 23 بنك مركزي، والبنك المركزي المصري واحد منهم، مش سعره الرسمي لوحده.</li>
-          <li>شموع الذهب: Spot الذهب XAU/USD من xaus.com، يومية، والافتتاح = إغلاق اليوم السابق، وما قبل 24 نوفمبر 2026 محسوب من عقود COMEX.</li>
-          <li>سعر السوق المحلي: دليلك (getdaleelak.com)، سعر تجار للجرام بدون مصنعية ولا دمغة.</li>
-          <li>أسعار العملات في المحوّل: نفس مصدر الدولار (ExchangeRate-API)، أسعار سوق مش سعر البنك المركزي المنشور.</li>
-        </ul>
-
-        <h3>حالات السوق</h3>
-        <ul>
-          <li>الذهب مقفول من السبت 12 صباحًا للاثنين 1 صباحًا: الرقم آخر إغلاق، والشيب اللي جنبه بيقول تاريخ آخر تحديث ليه.</li>
-          <li>الصرف مقفول من السبت 12 صباحًا لبداية الاثنين: الرقم آخر قراءة، والشيب اللي جنبه بيقول وقتها.</li>
-        </ul>
-
-        <h3>تنبيه</h3>
-        <ul>
-          <li>الأسعار مرجعية، مش عروض بيع، ومش نصيحة استثمارية.</li>
-        </ul>
-
-      </div>
+      <div class="mbody" id="mbody"></div>
     </details>
   </footer>
 
 </div>
 
+<script src="i18n.js"></script>
 <script src="lwc.js"></script>
 <script src="app.js"></script>
 <script src="gulf.js"></script>

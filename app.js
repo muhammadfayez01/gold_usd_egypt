@@ -10,17 +10,17 @@ document.documentElement.dataset.theme=S.theme;
 async function j(u,t=15000){const c=new AbortController();const id=setTimeout(()=>c.abort(),t);try{const r=await fetch(u,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error(r.status);return await r.json()}finally{clearTimeout(id)}}
 /* One numeral system on the page: Western digits everywhere, dates and clock times included.
    Month and weekday names stay Arabic; only the digits change. */
-const NUMLOC='ar-EG-u-nu-latn';
-const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString(NUMLOC,{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+const NUMLOC=()=>I18N.lang==='en'?'en-GB':'ar-EG-u-nu-latn';
+const AR=(d)=>new Date(d+'T00:00:00Z').toLocaleDateString(NUMLOC(),{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 /* a moment, to the minute, in Cairo time: used wherever the page says when a reading was taken */
-const ARDT=(ms)=>new Date(ms).toLocaleString(NUMLOC,{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',timeZone:'Africa/Cairo'});
+const ARDT=(ms)=>new Date(ms).toLocaleString(NUMLOC(),{day:'numeric',month:'long',year:'numeric',hour:'numeric',minute:'2-digit',hour12:I18N.lang==='en',timeZone:'Africa/Cairo'});
 /* One clock for the whole page. Every reading here is a Cairo reading, so a time of day is Cairo time
    wherever it is printed. Before this, the header clock used the Cairo fallback while the ounce card and
    the local-market stamps used the device zone: on a device set to UTC the page showed two clocks two
    hours apart, and the same reading appeared in two different times. */
 const CLOCK_TZ='Africa/Cairo';
-const clockTime=ms=>{const c=cairoNow(ms);const h=c.h%12||12;return h+':'+String(c.mi).padStart(2,'0')+' '+(c.h<12?'صباحاً':'مساءً')};
-const clockStamp=ms=>{const c=cairoNow(ms);return c.d+'/'+c.mo+'/'+c.y+'، '+clockTime(ms)};
+const clockTime=ms=>{const c=cairoNow(ms);const h=c.h%12||12;const am=I18N.lang==='en'?(c.h<12?'AM':'PM'):(c.h<12?'صباحاً':'مساءً');return h+':'+String(c.mi).padStart(2,'0')+' '+am};
+const clockStamp=ms=>{const c=cairoNow(ms);return c.d+'/'+c.mo+'/'+c.y+(I18N.lang==='en'?', ':'، ')+clockTime(ms)};
 /* ---------- market calendar ---------- */
 /* Gold and FX shut for the weekend. The rule is computed from the clock, never from a hard-coded list
    of days: closed from Saturday 00:00 Cairo to Monday 01:00 Cairo.
@@ -31,6 +31,8 @@ const HOLIDAYS=[
 ];
 const WD_AR={Sun:'الأحد',Mon:'الاثنين',Tue:'الثلاثاء',Wed:'الأربعاء',Thu:'الخميس',Fri:'الجمعة',Sat:'السبت'};
 const WD_BY_INDEX=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+const WD_EN={Sun:'Sunday',Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday'};
+const WD_BY_EN=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 function cairoNow(ms){
   const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Cairo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false,weekday:'short'}).formatToParts(new Date(ms));
   const o={};for(const x of p)o[x.type]=x.value;
@@ -58,11 +60,11 @@ function nextOpenText(ms){
   const t0=(ms||Date.now());
   for(let i=0;i<10;i++){
     const c=cairoNow(t0+i*864e5);
-    if(isTradingDay(c))return 'السوق يفتح '+WD_AR[c.wd]+' 1 صباحًا';
+    if(isTradingDay(c))return I18N.lang==='en'?('Market opens '+WD_EN[c.wd]+' at 1 AM'):('السوق يفتح '+WD_AR[c.wd]+' 1 صباحًا');
   }
   return '';
 }
-const ARWD=(d)=>{const dt=new Date(d+'T00:00:00Z');return WD_BY_INDEX[dt.getUTCDay()]+' '+AR(d)};
+const ARWD=(d)=>{const dt=new Date(d+'T00:00:00Z');return (I18N.lang==='en'?WD_BY_EN:WD_BY_INDEX)[dt.getUTCDay()]+' '+AR(d)};
 const pct=(a,b)=>(b-a)/a*100;
 const sgn=p=>'\u2066'+(p>=0?'+':'')+fmt(p,2)+'%\u2069';
 
@@ -264,7 +266,7 @@ function renderMethod(){
   set('m_gapMax',LOCAL.gapMax!=null?sgn(LOCAL.gapMax):null);
   set('m_locAt',LOCAL.at?clockStamp(LOCAL.at.getTime()):null);
 }
-function chipHTML(c){return c?`<span class="chip ${c.cls||''}" dir="rtl">${c.t}</span>`:''}
+function chipHTML(c){return c?`<span class="chip ${c.cls||''}" dir="${I18N.dir()}">${c.t}</span>`:''}
 /* a reading time that is true without the year: the clock while it is today, the day and the clock
    once it is older, because a bare "2:02" on a reading from yesterday reads as fresh */
 const dayISO=ms=>{const c=cairoNow(ms);return c.y+'-'+String(c.mo).padStart(2,'0')+'-'+String(c.d).padStart(2,'0')};
@@ -366,7 +368,7 @@ function renderChips(){
      move since the first of the month — each as a chip, no sentence */
   const och=[];
   if(ST.chips)for(const c of ST.chips)och.push({t:'<small>'+c[0]+'</small>'+sgn(c[1]),cls:c[1]>=0?'up':'down'});
-  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+fmt(ST.hi90,0)+'<span class="cur">$</span>'});
+  if(ST.hi90!=null)och.push({t:'<small>أعلى 90 يوم</small>'+(I18N.lang==='en'?'$'+fmt(ST.hi90,0):fmt(ST.hi90,0)+'<span class="cur">$</span>')});
   if(ST.mtd!=null)och.push({t:'<small>من أول الشهر</small>'+sgn(ST.mtd),cls:ST.mtd>=0?'up':'down'});
   /* the ounce's own reading, stamped like every other card */
   {const u=upd(ozMs());if(u)och.push(u)}
@@ -508,6 +510,13 @@ function noChartMsg(){
   if(devAt&&(!mirAt||devAt>=mirAt)){at=devAt;bound=CACHE_MAX_MS}
   else if(mirAt){at=mirAt;bound=MIRROR_MAX_MS}
   const hours=bound/3600e3;
+  if(I18N.lang==='en'){
+    const seen=at?('The last reading from '+SRC+' arrived at '+ARDT(at)):('No reading from '+SRC+' has arrived');
+    const why=at?('and it is older than '+hours+' hours, so it is not shown as current')
+      :(GOLD_WHY.cachedRefused?'and a copy saved on your device has no recorded time, so it is not shown because its age is unknown'
+      :'and there is no saved copy to rely on, so nothing is shown');
+    return 'Candles are not drawn right now. '+seen+', '+why+'.';
+  }
   const num=hours.toLocaleString('ar-EG');
   const unit=hours>=11?'ساعة':'ساعات';
   const seen=at?('آخر قراءة وصلت من '+SRC+' كانت الساعة '+ARDT(at)):('مفيش قراءة من '+SRC+' وصلت');
@@ -627,7 +636,7 @@ function render(){
   if(!hovering)setNum('big',ozv,2);
   /* the ounce in pounds: a number, not a sentence */
   const ozEl=$('ozsub');if(ozEl)ozEl.textContent=ozv&&S.usd?'≈ '+fmt(ozv*S.usd,0)+' جنيه':'';
-  $('kl').textContent='عيار '+S.k;
+  $('kl').textContent=(I18N.lang==='en'?'karat ':'عيار ')+S.k;
   const g=gramPrice(S.k);setNum('gram',g,0);
   const gg=gramPrice(21);setNum('pound',gg?Math.round(gg)*8:null,0);
   const ps=$('poundsub');if(ps)ps.textContent=useLocal()?'سعر التجار، بدون مصنعية':'محسوب، بدون مصنعية';
@@ -671,8 +680,10 @@ function render(){
 function fileAgeText(){
   if(!S.fileAt||isNaN(S.fileAt))return '';
   const h=(Date.now()-S.fileAt.getTime())/3600000;
-  const age=h>=1?`عمره ${Math.round(h)} ساعة`:`عمره ${Math.max(1,Math.round(h*60))} دقيقة`;
-  return ` (${age}، آخر تحديث ${clockStamp(S.fileAt.getTime())})`;
+  const en=I18N.lang==='en';
+  const age=en?(h>=1?(Math.round(h)+' hours old'):(Math.max(1,Math.round(h*60))+' minutes old'))
+    :(h>=1?`عمره ${Math.round(h)} ساعة`:`عمره ${Math.max(1,Math.round(h*60))} دقيقة`);
+  return en?(' ('+age+', last updated '+clockStamp(S.fileAt.getTime())+')'):` (${age}، آخر تحديث ${clockStamp(S.fileAt.getTime())})`;
 }
 // The dashboard's clock is Cairo, on every device: it is what keeps the header and the ounce card reading
 // the same time, and the prices on this page are Cairo prices.
@@ -799,17 +810,19 @@ function cTheme(){const l=S.theme==='light';return {layout:{background:{type:'so
   rightPriceScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)'},timeScale:{borderColor:l?'rgba(7,151,140,.3)':'rgba(25,211,197,.2)',rightOffset:3}}}
 /* The time axis is part of the page, so it is Arabic too: month names in Arabic, digits Western. */
 const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+const EN_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MONTHS=()=>I18N.lang==='en'?EN_MONTHS:AR_MONTHS;
 function tickLabel(time,type){
   let y,m,d;
   if(typeof time==='string'){y=+time.slice(0,4);m=+time.slice(5,7);d=+time.slice(8,10)}
   else if(time&&typeof time==='object'){y=time.year;m=time.month;d=time.day}
   else{const dt=new Date(time*1000);y=dt.getUTCFullYear();m=dt.getUTCMonth()+1;d=dt.getUTCDate()}
   if(type===0)return String(y);
-  if(type===1)return AR_MONTHS[m-1];
+  if(type===1)return MONTHS()[m-1];
   /* the daily view is read in months, so a tick inside a month carries no label: printing the month
      name and "14 سبتمبر" side by side reads as two different things saying the same word */
   if(S.tf==='d')return '';
-  return d+' '+AR_MONTHS[m-1];
+  return d+' '+MONTHS()[m-1];
 }
 /* the last-price pill is drawn on the price axis, so the tick label at that height would show a
    second number under it: the band is the pill's own height in price units, and any tick inside it
@@ -844,7 +857,7 @@ function ensureChart(){
   if(chart)return;
   if(!window.LightweightCharts){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل مكتبة الرسم';return}
   chart=LightweightCharts.createChart($('chart'),Object.assign({autoSize:true,
-    localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy'},
+    localization:{locale:NUMLOC(),dateFormat:'dd MMM yyyy'},
     crosshair:{mode:0,vertLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'},horzLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'}}},cTheme()));
   chart.timeScale().applyOptions({tickMarkFormatter:tickLabel});
   chart.timeScale().subscribeVisibleLogicalRangeChange(()=>{
@@ -936,12 +949,13 @@ function markers(c){
   let hi=d[0],lo=d[0],mv=null,mvp=0;
   for(const x of d){if(H(x)>H(hi))hi=x;if(L(x)<L(lo))lo=x;}
   for(let i=1;i<d.length;i++){const a=isC?d[i].close:d[i].value,b=isC?d[i-1].close:d[i-1].value;const p=pct(b,a);if(Math.abs(p)>Math.abs(mvp)){mvp=p;mv=d[i]}}
-  const unit=S.tf==='d'?'اليوم':S.tf==='w'?'الأسبوع':'الشهر';
-  m.push({time:hi.time,position:'aboveBar',color:css('--gold'),shape:'arrowDown',text:'أعلى '+c.pre+fmt(H(hi),c.dec)});
-  m.push({time:lo.time,position:'belowBar',color:css('--down'),shape:'arrowUp',text:'أدنى '+c.pre+fmt(L(lo),c.dec)});
+  const en=I18N.lang==='en';
+  const unit=en?(S.tf==='d'?'day':S.tf==='w'?'week':'month'):(S.tf==='d'?'اليوم':S.tf==='w'?'الأسبوع':'الشهر');
+  m.push({time:hi.time,position:'aboveBar',color:css('--gold'),shape:'arrowDown',text:(en?'High ':'أعلى ')+c.pre+fmt(H(hi),c.dec)});
+  m.push({time:lo.time,position:'belowBar',color:css('--down'),shape:'arrowUp',text:(en?'Low ':'أدنى ')+c.pre+fmt(L(lo),c.dec)});
   if(mv&&mv.time!==hi.time&&mv.time!==lo.time)m.push({time:mv.time,position:p=>0,color:css('--teal'),shape:'circle',text:''});
   const mk=m.filter(x=>typeof x.position==='string');
-  if(mv&&mv.time!==hi.time&&mv.time!==lo.time)mk.push({time:mv.time,position:mvp>=0?'aboveBar':'belowBar',color:css('--teal'),shape:'circle',text:'أكبر حركة '+sgn(mvp)});
+  if(mv&&mv.time!==hi.time&&mv.time!==lo.time)mk.push({time:mv.time,position:mvp>=0?'aboveBar':'belowBar',color:css('--teal'),shape:'circle',text:(en?'Biggest move ':'أكبر حركة ')+sgn(mvp)});
   mk.sort((a,b)=>a.time<b.time?-1:a.time>b.time?1:0);
   const mkn=$('mknote');if(mkn)mkn.textContent='العلامات على الرسم (أعلى/أدنى/أكبر حركة خلال '+unit+') محسوبة من البيانات الظاهرة، مش أخبار.';
   return mk;
@@ -981,7 +995,7 @@ function drawChart(){
     return fmt(v,cur.dec);
   };
   axisFmt=fmtAxis;
-  chart.applyOptions({localization:{locale:NUMLOC,dateFormat:'dd MMM yyyy',priceFormatter:fmtAxis}});
+  chart.applyOptions({localization:{locale:NUMLOC(),dateFormat:'dd MMM yyyy',priceFormatter:fmtAxis}});
   const pf={type:'custom',formatter:fmtPrice,minMove:Math.pow(10,-cur.dec)};
   const up=css('--up'),dn=css('--down');
   if(cur.kind==='candle'){
@@ -991,8 +1005,8 @@ function drawChart(){
     const s=chart.addAreaSeries({lineColor:up,topColor:'rgba(25,211,197,.35)',bottomColor:'rgba(25,211,197,0)',lineWidth:2,priceFormat:pf});
     s.setData(cur.data);s.setMarkers(markers({data:cur.data.map(x=>({time:x.time,value:x.value})),pre:'',dec:3}));list=[s];
   }else{
-    const a=chart.addLineSeries({color:css('--gold'),lineWidth:2,priceFormat:pf,title:'ذهب 21'});
-    const b=chart.addLineSeries({color:css('--teal'),lineWidth:2,priceFormat:pf,title:'دولار'});
+    const a=chart.addLineSeries({color:css('--gold'),lineWidth:2,priceFormat:pf,title:I18N.lang==='en'?'Gold 21':'ذهب 21'});
+    const b=chart.addLineSeries({color:css('--teal'),lineWidth:2,priceFormat:pf,title:I18N.lang==='en'?'USD':'دولار'});
     a.setData(cur.g);b.setData(cur.f);list=[a,b];
     const n=cur.g.length,ga=cur.g[n-1].value,fa=cur.f[n-1].value;
     const mkn1=$('mknote');if(mkn1)mkn1.textContent=`من ${AR(cur.g[0].time)}: 100 جنيه بقوا ${fmt(ga,1)} في الذهب (عيار 21 محسوب) و${fmt(fa,1)} في الدولار. فرق ${fmt(Math.abs(ga-fa),1)} نقطة لصالح ${ga>=fa?'الذهب':'الدولار'}.`;
@@ -1154,3 +1168,6 @@ applyTheme();paintState();
     drawChart();render();
   }
 })();
+
+/* the language switch re-renders in place: the data, the karat, the period and the calculators stay */
+I18N.onChange(()=>{try{render();paintState();if(chart)drawChart();if($('widate')&&$('widate').value)wiRun();if(window.GULF)GULF.render()}catch(e){}});
