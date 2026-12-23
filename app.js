@@ -811,13 +811,7 @@ function cTheme(){const l=S.theme==='light';return {layout:{background:{type:'so
 /* The time axis is part of the page, so it is Arabic too: month names in Arabic, digits Western. */
 const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const EN_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
-/* A phone axis is a third as wide, so it gets the same month in a shorter word: "14 Sep" where the
-   desktop reads "14 September", "14 ديس" where it reads "14 ديسمبر". The month always stays, so a
-   label never turns into a bare day number. */
-const AR_MONTHS_SHORT=['ينا','فبر','مارس','أبر','مايو','يون','يول','أغس','سبتم','أكت','نوف','ديس'];
-const EN_MONTHS_SHORT=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const narrowAxis=()=>(($('chart')||{}).clientWidth||1014)<700;
-const MONTHS=()=>I18N.lang==='en'?(narrowAxis()?EN_MONTHS_SHORT:EN_MONTHS):(narrowAxis()?AR_MONTHS_SHORT:AR_MONTHS);
+const MONTHS=()=>I18N.lang==='en'?EN_MONTHS:AR_MONTHS;
 function tickText(time,type){
   let y,m,d;
   if(typeof time==='string'){y=+time.slice(0,4);m=+time.slice(5,7);d=+time.slice(8,10)}
@@ -853,12 +847,8 @@ function axisMarkLength(){
   axisCv.font=axisFont;
   let longest=0;
   for(const m of MONTHS()){const w=axisCv.measureText(S.tf==='d'?m:'30 '+m).width;if(w>longest)longest=w}
-  const narrow=narrowAxis();
-  const gap=narrow?12:40;
-  /* the weekly view ends on a date ("21 Dec"), which is wider than a month name, so it keeps more
-     room between marks than the monthly view, whose labels are years and fit closer together */
-  const floor=narrow?(S.tf==='w'?8:6):8;
-  return Math.max(floor,Math.min(14,Math.round((longest+gap)/10)));
+  const gap=(($('chart')||{}).clientWidth||1014)>=700?40:12;
+  return Math.max(8,Math.min(14,Math.round((longest+gap)/10)));
 }
 function tickLabel(time,type){
   const text=tickText(time,type);
@@ -1067,11 +1057,8 @@ function drawChart(){
      window the 90-day high chip and the hero curve use, so the chip is the maximum of what is drawn */
   const n=cur.data.length;
   const span=cur.kind==='cmp'?n:(S.tf==='d'?Math.max(5,GOLD().filter(x=>x.time>=dstr(Date.now()-90*864e5)).length):({w:70,m:36}[S.tf]));
-  /* the blank space after the last candle is what gives the last date label room to print whole:
-     a phone needs one more bar of it than a desktop, or that label lands under the price scale */
-  const pad=narrowAxis()?5:3;
-  if(vis&&cur.kind!=='cmp'&&n>2){const to=Math.min(vis.to,n+pad);chart.timeScale().setVisibleLogicalRange({from:Math.max(0,Math.min(vis.from,to-5)),to})}
-  else if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+pad});else chart.timeScale().fitContent();
+  if(vis&&cur.kind!=='cmp'&&n>2){const to=Math.min(vis.to,n+3);chart.timeScale().setVisibleLogicalRange({from:Math.max(0,Math.min(vis.from,to-5)),to})}
+  else if(n>span)chart.timeScale().setVisibleLogicalRange({from:n-span,to:n+3});else chart.timeScale().fitContent();
   const gsr=$('gsrc');if(gsr)gsr.innerHTML=chartSrcNote(cur);
   /* the window is set above, so the pill's height in price units is known only now */
   refreshAxisBand();chart.applyOptions({localization:{priceFormatter:fmtAxis}});
