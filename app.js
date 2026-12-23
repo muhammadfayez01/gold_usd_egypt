@@ -812,7 +812,7 @@ function cTheme(){const l=S.theme==='light';return {layout:{background:{type:'so
 const AR_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const EN_MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const MONTHS=()=>I18N.lang==='en'?EN_MONTHS:AR_MONTHS;
-function tickLabel(time,type){
+function tickText(time,type){
   let y,m,d;
   if(typeof time==='string'){y=+time.slice(0,4);m=+time.slice(5,7);d=+time.slice(8,10)}
   else if(time&&typeof time==='object'){y=time.year;m=time.month;d=time.day}
@@ -823,6 +823,41 @@ function tickLabel(time,type){
      name and "14 سبتمبر" side by side reads as two different things saying the same word */
   if(S.tf==='d')return '';
   return d+' '+MONTHS()[m-1];
+}
+/* The axis prints its labels inside the chart, centred on the tick, so a mark near either edge gets
+   its word cut in half ("September" came out as "eptember"). The width of each label is measured in
+   the axis' own font and a label that would be cut is left out instead of printed in half; the tick
+   itself stays, so the axis still says where the month starts. */
+const axisCv=document.createElement('canvas').getContext('2d');
+let axisFont='';
+function axisTextWidth(t){
+  if(!axisFont&&chart){const l=chart.options().layout;axisFont=(l.fontSize||12)+'px '+(l.fontFamily||'sans-serif')}
+  if(!axisFont)return 0;
+  axisCv.font=axisFont;return axisCv.measureText(t).width;
+}
+/* The axis decides how far apart its marks go from one number: how many characters the widest label
+   has. It assumes 8, and "21 September" is twelve, so on the weekly view the month label and the
+   date of the last candle ended up side by side. The number here is the real widest label, measured
+   in the axis' own font, plus the gap the labels should keep: roomy on a desktop, tighter on a
+   phone, where a roomy gap would leave the axis with a single label. */
+function axisMarkLength(){
+  if(!chart)return 8;
+  const l=chart.options().layout;
+  axisFont=(l.fontSize||12)+'px '+(l.fontFamily||'sans-serif');
+  axisCv.font=axisFont;
+  let longest=0;
+  for(const m of MONTHS()){const w=axisCv.measureText(S.tf==='d'?m:'30 '+m).width;if(w>longest)longest=w}
+  const gap=(($('chart')||{}).clientWidth||1014)>=700?40:12;
+  return Math.max(8,Math.min(14,Math.round((longest+gap)/10)));
+}
+function tickLabel(time,type){
+  const text=tickText(time,type);
+  if(!text||!chart)return text;
+  const x=chart.timeScale().timeToCoordinate(time);
+  if(x==null)return text;
+  const half=axisTextWidth(text)/2,box=$('chart');
+  if(!box)return text;
+  return (x-half<1||x+half>box.clientWidth-1)?'':text;
 }
 /* the last-price pill is drawn on the price axis, so the tick label at that height would show a
    second number under it: the band is the pill's own height in price units, and any tick inside it
@@ -969,6 +1004,7 @@ function drawChart(){
   const cc0=$('cchips');if(cc0)cc0.innerHTML='';
   if(!S.gold.length)return;
   ensureChart();if(!chart)return;
+  chart.timeScale().applyOptions({tickMarkMaxCharacterLength:axisMarkLength()});
   cur=seriesData();
   const m=$('cmsg');
   /* a tab with nothing to draw must not sit on top of the previous tab's series: clear the chart and
