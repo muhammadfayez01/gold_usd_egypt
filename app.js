@@ -445,7 +445,7 @@ async function loadSpotDaily(){
       SPOT_WHY.mirrorRefused='old';
     }
   }catch(e){}
-  if(!d){try{d=await jRetry(SPOT_URL,20000)}catch(e){SPOT_WHY.liveFailed=true;throw e}}
+  if(!d){try{d=await j(SPOT_URL,8000)}catch(e){SPOT_WHY.liveFailed=true;throw e}}
   const pts=d&&Array.isArray(d.points)?d.points:null;
   if(!pts||pts.length<60)throw new Error('bad spot payload');
   const out=[];let prev=null,lastDate=null;
@@ -496,34 +496,27 @@ async function loadFxDaily(){
   if(cached){S.histSrc='cache';return cached}
   throw new Error('no fx history')
 }
-/* Said when there is no chart to draw. One sentence, shared by the chart box and the calculator so
-   the two can never say different things about the same missing series. It carries three facts and
-   nothing else: nothing is drawn, which source last answered and when, and why that reading is not
-   being drawn. The reason is worked out from the real cause, never assumed, so a copy we refuse for
-   being hours old is never described as older than a day, and a copy with no timestamp is not given
-   one. It never promises that something is coming. */
+/* Said when there is no chart to draw. One short line in the visitor's language and nothing else: no
+   source name, no timestamp, no account of which request failed. The diagnosis belongs in the code,
+   not on a public page, and a page that cannot draw one box must still look like it works. */
 function noChartMsg(){
-  const SRC='xaus.com';
-  /* the newest reading we still hold decides both the time and the reason, so they cannot disagree */
-  const devAt=GOLD_WHY.cachedAt,mirAt=SPOT_WHY.mirrorAt;
-  let at=null,bound=0;
-  if(devAt&&(!mirAt||devAt>=mirAt)){at=devAt;bound=CACHE_MAX_MS}
-  else if(mirAt){at=mirAt;bound=MIRROR_MAX_MS}
-  const hours=bound/3600e3;
-  if(I18N.lang==='en'){
-    const seen=at?('The last reading from '+SRC+' arrived at '+ARDT(at)):('No reading from '+SRC+' has arrived');
-    const why=at?('and it is older than '+hours+' hours, so it is not shown as current')
-      :(GOLD_WHY.cachedRefused?'and a copy saved on your device has no recorded time, so it is not shown because its age is unknown'
-      :'and there is no saved copy to rely on, so nothing is shown');
-    return 'Candles are not drawn right now. '+seen+', '+why+'.';
-  }
-  const num=hours.toLocaleString('ar-EG');
-  const unit=hours>=11?'ساعة':'ساعات';
-  const seen=at?('آخر قراءة وصلت من '+SRC+' كانت الساعة '+ARDT(at)):('مفيش قراءة من '+SRC+' وصلت');
-  const why=at?('وأقدم من '+num+' '+unit+'، فمش بنعرضها كأنها حالية')
-    :(GOLD_WHY.cachedRefused?'وفي نسخة محفوظة على جهازك من غير وقت مسجل، فمش بنعرضها لأننا مش عارفين عمرها'
-    :'ولا نسخة محفوظة نعتمد عليها، فمش بنعرض حاجة');
-  return 'الشموع مش مرسومة دلوقتي. '+seen+'، '+why+'.';
+  return I18N.lang==='en'
+    ?"The chart isn't available right now. The rest of the numbers are live."
+    :'الرسم مش متاح دلوقتي، وباقي الأرقام شغالة.';
+}
+/* the past calculator needs the same series; it says so in its own words, because the two boxes are
+   read separately and the calculator is a question about the chart's data, not about the chart */
+function noCalcMsg(){
+  return I18N.lang==='en'
+    ?"The past calculator needs the chart data, and it isn't available right now."
+    :'حاسبة الماضي محتاجة بيانات الرسم، وهي مش متاحة دلوقتي.';
+}
+let noChartShown=false;
+function paintNoChart(){
+  const m=$('cmsg');if(!m)return;
+  m.classList.remove('sk');m.style.display='flex';m.textContent=noChartMsg();
+  const b=$('big');if(b)b.classList.remove('sk');
+  noChartShown=true;
 }
 /* the site's "now" for a valuation: live spot x live USD, never a candle close */
 const nowGram=()=>g21();
@@ -893,7 +886,7 @@ function refreshAxisBand(){
 }
 function ensureChart(){
   if(chart)return;
-  if(!window.LightweightCharts){$('cmsg').classList.remove('sk');$('cmsg').textContent='تعذر تحميل مكتبة الرسم';return}
+  if(!window.LightweightCharts){paintNoChart();return}
   chart=LightweightCharts.createChart($('chart'),Object.assign({autoSize:true,
     localization:{locale:NUMLOC(),dateFormat:'dd MMM yyyy'},
     crosshair:{mode:0,vertLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'},horzLine:{color:'rgba(25,211,197,.5)',labelBackgroundColor:'#0aa89c'}}},cTheme()));
@@ -1016,7 +1009,7 @@ function drawChart(){
     for(const s of list)chart.removeSeries(s);list=[];hovering=false;
     $('ohlc').innerHTML='&nbsp;';$('hov').innerHTML='&nbsp;';const gs0=$('gsrc');if(gs0)gs0.innerHTML='';
     m.classList.remove('sk');m.style.display='flex';m.textContent='مفيش بيانات لهذه الفترة';return}
-  m.style.display='none';
+  m.style.display='none';noChartShown=false;
   /* keep the visitor's zoom only while the same series is being redrawn (a live tick); a
      timeframe or asset change gets the default window for that view */
   const visKeyNow=S.asset+'|'+S.tf;
@@ -1092,7 +1085,7 @@ function wiRun(){
   if(hint)hint.textContent=date?('تاريخ الشراء: '+AR(date)):'اختار تاريخ من الأزرار السريعة أو من التقويم.';
   /* no series, same sentence the chart box uses: one string, so the two can never say different things
      about the same missing series */
-  if(!GOLD().length){box.innerHTML='<div class="small">'+noChartMsg()+'</div>';return}
+  if(!GOLD().length){box.innerHTML='<div class="small" data-nocalc="1">'+noCalcMsg()+'</div>';return}
   if(!date){box.innerHTML='<div class="small">اختار تاريخ الشراء الأول (زر سريع فوق، أو التقويم).</div>';return}
   const row=GOLD().find(x=>x.time>=date)||null;
   if(!row||!gm||date<gm||date>today){box.innerHTML=`<div class="small">اختار تاريخ بين ${gm?AR(gm):''} والنهاردة.</div>`;return}
@@ -1125,15 +1118,18 @@ function wiRun(){
    when it answers, rebuild everything the series drives, including the past calculator's date floor. */
 let healing=false,healFails=0,healNext=0;
 async function healSpot(){
-  if(!S.goldCache)return 'skip';
+  /* heal a chart drawn from the device copy, and also a page that has no series at all: the visitor
+     should not have to reload to get a chart that arrives late */
+  if(!S.goldCache&&S.gold.length)return 'skip';
   if(healing)return 'busy';
   healing=true;
   try{
     const out=await loadSpotDaily();
     saveHist('spot',out);
     S.goldSrc='spot';S.goldCache=false;S.histSrc='live';S.gold=out;
+    if(!S.fx.length){const f=await loadFxDaily().catch(()=>null);if(f&&f.length)S.fx=f}
     recomputeStories();
-    $('widate').min=GRAM[0].time;$('widate').max=dstr(Date.now());
+    if(GRAM.length){$('widate').min=GRAM[0].time;$('widate').max=dstr(Date.now())}
     if($('widate').value)wiRun();
     render();drawHero();drawChart();
     return 'healed';
@@ -1194,9 +1190,12 @@ applyTheme();paintState();
   /* The FX leg is started but never awaited before the first draw: the chart draws from our own
      spot file as soon as it lands, and the dollar history tops up the tabs that need it afterwards. */
   const fxJob=loadFxDaily().catch(()=>null);
+  /* the loading line is a state that has to end: nine seconds without a series and the box says the
+     chart is unavailable instead of leaving the visitor on "loading candles" */
+  setTimeout(()=>{if(!S.gold.length)paintNoChart()},9000);
   const g=await Promise.allSettled([loadGoldDaily()]);
   if(g[0].status==='fulfilled')S.gold=g[0].value;
-  if(!S.gold.length){$('cmsg').classList.remove('sk');$('cmsg').style.display='flex';$('cmsg').textContent=noChartMsg();$('big').classList.remove('sk');return}
+  if(!S.gold.length){paintNoChart();return}
   recomputeStories();
   window.__ready=true;
   drawHero();if(window.__test)window.__test();drawChart();render();
@@ -1209,4 +1208,8 @@ applyTheme();paintState();
 })();
 
 /* the language switch re-renders in place: the data, the karat, the period and the calculators stay */
-I18N.onChange(()=>{try{render();paintState();if(chart)drawChart();if($('widate')&&$('widate').value)wiRun();if(window.GULF)GULF.render()}catch(e){}});
+I18N.onChange(()=>{try{render();paintState();if(chart)drawChart();
+  /* the two empty states are written by this file, not by the language layer, so they repaint here */
+  if(noChartShown)paintNoChart();
+  if(document.querySelector('[data-nocalc]'))wiRun();
+  if($('widate')&&$('widate').value)wiRun();if(window.GULF)GULF.render()}catch(e){}});
